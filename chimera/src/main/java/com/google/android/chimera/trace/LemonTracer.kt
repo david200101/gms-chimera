@@ -14,7 +14,7 @@ object LemonTracer {
         return try {
             val result = block()
             Log.i("LemonTracer", "$indent[${stack.size - 1}] ✅ Exit: $tag::$function (success: $result)")
-//            println("$indent[${stack.size - 1}] ✅ Exit: $tag::$function (success: $result)")
+
             result
         } catch (e: Throwable) {
             Log.i("LemonTracer", "$indent[${stack.size - 1}] ❌ Exit: $tag::$function (error: ${e.message})")

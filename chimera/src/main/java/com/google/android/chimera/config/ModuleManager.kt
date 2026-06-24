@@ -144,9 +144,6 @@ abstract class ModuleManager {
         fun getProtoBytes(): ByteArray? = protoBytes
     }
 
-    /**
-     * GMS concrete class (not abstract): holds moduleId, moduleVersion, submoduleId.
-     */
     @ChimeraApiVersion(added = 0L)
     open class BasicModuleInfo(
         @JvmField
@@ -164,10 +161,6 @@ abstract class ModuleManager {
         }
     }
 
-    /**
-     * GMS: abstract class with getMetadata(Context).
-     * This adds getMetadata() without Context for backward compat.
-     */
     @ChimeraApiVersion(added = 0L)
     abstract class ModuleInfo(
         moduleId: String?,
@@ -182,11 +175,6 @@ abstract class ModuleManager {
         open fun getMetadata(context: Context): Bundle = getMetadata()
     }
 
-    /**
-     * GMS: concrete class with full builder-pattern methods.
-     * Fields: requestedFeatures (Map), unrequestedFeatures (Set), forceUnrequest,
-     *         urgent, listener, sessionId, requesterAppPackage.
-     */
     @ChimeraApiVersion(added = 0L)
     class FeatureRequest {
         private val _requestedFeatures = mutableMapOf<String, Long>()
@@ -273,9 +261,6 @@ abstract class ModuleManager {
         }
     }
 
-    /**
-     * GMS: abstract class, deprecated. Base class for feature request completion callbacks.
-     */
     @ChimeraApiVersion(added = 0L)
     @Deprecated("Use FeatureRequestListener instead")
     abstract class FeatureRequestProgressListener {
@@ -289,10 +274,6 @@ abstract class ModuleManager {
         }
     }
 
-    /**
-     * GMS: abstract class extending FeatureRequestProgressListener.
-     * Adds detach/setListenerWrapper for lifecycle management.
-     */
     @ChimeraApiVersion(added = 0x75L)
     @Suppress("DEPRECATION")
     abstract class FeatureRequestListener : FeatureRequestProgressListener() {
@@ -311,9 +292,6 @@ abstract class ModuleManager {
         interface ListenerWrapper
     }
 
-    /**
-     * GMS: concrete class with moduleSets, optionalModules, chimeraConfigModifierFlags.
-     */
     @ChimeraApiVersion(added = 0L)
     class ConfigInfo(
         moduleSets: List<*>,
@@ -324,9 +302,6 @@ abstract class ModuleManager {
         val optionalModules: List<*> = Collections.unmodifiableList(optionalModules)
     }
 
-    /**
-     * GMS: concrete class describing a module set in the config.
-     */
     @ChimeraApiVersion(added = 0L)
     class ModuleSetInfo(
         val moduleSetId: String?,

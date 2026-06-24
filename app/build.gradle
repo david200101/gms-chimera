@@ -1,8 +1,3 @@
-/*
- * The host ("container") application. Bundles the :chimera kernel and a tiny UI
- * that drives the dynamic-loading path. The demo module APK is bundled as an
- * asset (assets/chimera_src/) so the full download→load flow runs offline.
- */
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
@@ -42,5 +37,7 @@ android {
 
 dependencies {
     implementation project(':chimera')
+    implementation project(':playdl')
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlinVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutineVersion"
 }

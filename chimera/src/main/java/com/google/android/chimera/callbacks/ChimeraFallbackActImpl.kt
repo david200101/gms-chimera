@@ -162,9 +162,7 @@ open class ChimeraFallbackActImpl: Activity() {
 
             if (hasFeatureRequest && (featureState == ModuleManager.FEATURE_CHECK_UNKNOWN_FEATURE ||
                         featureState == ModuleManager.FEATURE_CHECK_UPDATE_REQUIRED)) {
-                // gms-MLkit: in GMS this targets "com.google.android.gms"; here the
-                // download handler lives in our own host app, so target our package
-                // (the host published itself via AppContext at startup).
+
                 val intent = Intent("com.google.android.chimera.container.REQUEST_FEATURES_WITH_UI")
                     .setPackage(com.google.android.gms.common.app.AppContext.get().packageName)
                     .putExtra("chimera.FEATURE_LIST", featureList.getProtoBytes())

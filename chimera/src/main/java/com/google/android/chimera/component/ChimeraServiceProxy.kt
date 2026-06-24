@@ -18,24 +18,6 @@ import com.google.android.chimera.ModuleContext
 import com.google.android.chimera.config.ChimeraConfigManager
 import com.google.android.chimera.config.ChimeraModuleBootstrap
 
-/**
- * Chimera Service Proxy — equivalent of GMS's aapm/bbme.
- *
- * Loads a dynamic module's chimera.Service implementation and delegates
- * all lifecycle methods to it. If the module is not available,
- * subclasses can provide a fallback service implementation.
- *
- * GMS architecture:
- *   aapm (ChimeraServiceProxy, abstract)
- *     └── bbme (GmsServiceProxy)
- *           └── GamesAndroidServiceProxy (empty)
- *
- * Flow:
- *   attachBaseContext → load module via ChimeraModuleLdr
- *   onCreate → delegate to module's chimera.Service.onCreate()
- *   onBind → convert chimera-action intent, delegate to module's onBind()
- *   onDestroy → delegate to module's onDestroy()
- */
 abstract class ChimeraServiceProxy : Service(),
     ChimeraModuleContextProvider,
     com.google.android.chimera.Service.ProxyCallbacks {
@@ -44,16 +26,12 @@ abstract class ChimeraServiceProxy : Service(),
         private const val TAG = "ChimeraServiceProxy"
     }
 
-    /** The loaded module's Service implementation */
     private var moduleService: com.google.android.chimera.Service? = null
 
-    /** Module ID to load (subclass must override) */
     abstract fun getModuleId(): String
 
-    /** Module name to load (subclass must override) */
     abstract fun getModuleName(): String
 
-    /** Chimera class name of the module's Service implementation */
     abstract fun getChimeraServiceClassName(): String
 
     override fun attachBaseContext(newBase: Context) {
@@ -96,9 +74,7 @@ abstract class ChimeraServiceProxy : Service(),
         }
 
         try {
-            // Resolve the chimera service class name:
-            // 1. Try service route from ChimeraConfigManager (registered from module's ChimeraManifest.pb)
-            // 2. Fallback to hardcoded getChimeraServiceClassName()
+
             val chimeraPrefix = ChimeraConfigManager.getChimeraPrefix()
             val configuredClassName = ChimeraConfigManager.findChimeraBoundService(
                 javaClass.name.removePrefix("com.google.android.gms")
@@ -125,8 +101,7 @@ abstract class ChimeraServiceProxy : Service(),
             }
 
             if (chimeraService != null) {
-                // GMS (aapm): setProxy(containerService, moduleContext)
-                // This sets the container service reference and attaches the module context
+
                 val moduleContext = GmsContextWrapper(moduleData.context)
                 chimeraService.setProxy(this, moduleContext)
                 moduleService = chimeraService
@@ -152,8 +127,6 @@ abstract class ChimeraServiceProxy : Service(),
             return service.onBind(resolvedIntent)
         }
 
-        // GMS behavior: return null binder when module not available.
-        // Client SDK will handle retry after module is downloaded.
         Log.w(TAG, "Module not available, returning null binder for: ${resolvedIntent.action}")
         return null
     }
@@ -183,9 +156,6 @@ abstract class ChimeraServiceProxy : Service(),
         return START_NOT_STICKY
     }
 
-    /**
-     * GMS aapm.h(): Convert chimera-action Intent to real action.
-     */
     private fun resolveChimeraIntent(intent: Intent): Intent {
         if (intent.action != "com.google.android.chimera.BoundService.START") {
             return intent
@@ -201,20 +171,10 @@ abstract class ChimeraServiceProxy : Service(),
         return intent
     }
 
-    /**
-     * Trigger async module download when the module is not available.
-     * GMS (bbme.d + bbos): triggers download via module manager.
-     * Here we launch the download UI Activity (REQUEST_FEATURES_WITH_UI)
-     * which handles the actual download. The download happens in background.
-     * Next time the service is bound, the module will be loaded.
-     *
-     * Subclasses can override to customize download trigger behavior.
-     */
     protected open fun triggerModuleDownload() {
         Log.d(TAG, "Module ${getModuleName()} not available, download can be triggered by client via ModuleInstallClient")
     }
 
-    // ProxyCallbacks interface (chimera.Service delegates back to container)
     override fun superOnCreate() { super.onCreate() }
     override fun superOnDestroy() { super.onDestroy() }
     override fun superOnStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
@@ -223,7 +183,6 @@ abstract class ChimeraServiceProxy : Service(),
     override fun superStopSelf(startId: Int) { stopSelf(startId) }
     override fun superStopSelfResult(startId: Int): Boolean = stopSelfResult(startId)
 
-    // ChimeraModuleContextProvider interface
     override fun createContextWrapper(proxy: Any?, baseContext: Context): Context {
         return GmsContextWrapper(baseContext)
     }
@@ -233,7 +192,7 @@ abstract class ChimeraServiceProxy : Service(),
     }
 
     override fun setProxyWrapper(proxy: Any?, context: Context) {
-        // Service proxy doesn't use proxy wrapper pattern
+
     }
 
     override fun setProxyWrapper(moduleName: String?, proxy: Any?, context: Context) {

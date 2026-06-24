@@ -39,7 +39,6 @@ message FeaturesMessage {
   repeated FeatureMessage features = 1;
 }
 
-
 message ModuleApkInfo {
   optional int32 apkType = 1;
   optional string sourcePath = 2;

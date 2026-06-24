@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsets
-import android.text.method.ScrollingMovementMethod
 import android.util.Log
 import android.view.ViewGroup
 import android.widget.Button
@@ -16,36 +15,53 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.google.android.chimera.config.ChimeraConfigManager
 import com.google.android.gms.chimera.ModuleInfo
+import org.chimera.gms.auth.AccountStore
+import org.chimera.gms.auth.login.LoginActivity
+import org.chimera.gms.checkin.DeviceStore
 import java.io.File
 
-/**
- * Minimal host UI that drives the extracted Chimera kernel.
- *
- *  • "Launch DocumentScanningActivity" starts the proxy Activity declared in the
- *    manifest. ChimeraActivityProxy.attachBaseContext() then resolves + loads the
- *    real module APK and forwards the lifecycle. With no module registered it
- *    logs a warning and falls back (ChimeraFallbackActImpl).
- *
- *  • "Register module APK" feeds an APK path into ChimeraConfigManager exactly
- *    like the GMS download pipeline would: it reads assets/ChimeraManifest.pb out
- *    of the APK, registers the module + its activity routes, after which the proxy
- *    can resolve and load it. Point this at a real MlkitDocscanUi module APK.
- *
- *  • "Dump config" prints the currently registered modules and routes.
- */
 class LauncherActivity : Activity() {
 
     private val TAG = "LauncherActivity"
+    private val REQUEST_LOGIN = 2001
     private lateinit var log: TextView
     private lateinit var pathInput: EditText
+    private lateinit var loginStatus: TextView
 
     private val proxyClassName = "com.google.android.gms.mlkit.docscan.ui.DocumentScanningActivity"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
-        append("就绪。HostApplication 已初始化 AppContext。")
-        append("启动时已扫描默认的 GMS chimera 模块目录。")
+        logLine("就绪。HostApplication 已初始化 AppContext。")
+        logLine("启动时已扫描默认的 GMS chimera 模块目录。")
+        refreshLoginStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::loginStatus.isInitialized) refreshLoginStatus()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_LOGIN) {
+            refreshLoginStatus()
+            if (resultCode == RESULT_OK) {
+                logLine("✓ Google 登录成功：${AccountStore.getEmail(this)}")
+                logLine("  androidId=${DeviceStore.androidIdOf(this)}")
+            } else {
+                logLine("✗ 登录已取消或失败")
+            }
+        }
+    }
+
+    private fun refreshLoginStatus() {
+        val email = AccountStore.getEmail(this)
+        val androidId = DeviceStore.androidIdOf(this)
+        loginStatus.text = if (!email.isNullOrEmpty())
+            "已登录：$email（androidId=${if (androidId != 0L) java.lang.Long.toHexString(androidId) else "未注册"}）"
+        else "未登录 Google 账号（在线下载真实模块需要登录）"
     }
 
     private fun buildUi(): ViewGroup {
@@ -53,8 +69,7 @@ class LauncherActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            // Intercept initial focus so the EditTexts don't auto-focus and make
-            // the ScrollView jump down past the top buttons.
+
             isFocusableInTouchMode = true
         }
 
@@ -62,6 +77,28 @@ class LauncherActivity : Activity() {
             text = "gms-MLkit Chimera 宿主"
             textSize = 20f
             setPadding(0, 0, 0, pad)
+        })
+
+        loginStatus = TextView(this).apply {
+            setPadding(0, 0, 0, pad / 2)
+        }
+        root.addView(loginStatus)
+
+        root.addView(Button(this).apply {
+            text = "登录 Google 账号"
+            setOnClickListener {
+                logLine("→ 打开 Google 登录 …")
+                startActivityForResult(Intent(this@LauncherActivity, LoginActivity::class.java), REQUEST_LOGIN)
+            }
+        })
+
+        root.addView(Button(this).apply {
+            text = "退出登录"
+            setOnClickListener {
+                AccountStore.clear(this@LauncherActivity)
+                refreshLoginStatus()
+                logLine("已退出登录")
+            }
         })
 
         root.addView(Button(this).apply {
@@ -74,7 +111,6 @@ class LauncherActivity : Activity() {
             setOnClickListener { launchProxy() }
         })
 
-        // Optional: HTTP base URL the installer fetches module APKs from.
         val urlInput = EditText(this).apply {
             hint = "模块来源 URL（可选，例如 https://host/modules）"
             setText(ModuleInstaller.getBaseUrl(this@LauncherActivity) ?: "")
@@ -84,7 +120,7 @@ class LauncherActivity : Activity() {
             text = "保存模块来源 URL"
             setOnClickListener {
                 ModuleInstaller.setBaseUrl(this@LauncherActivity, urlInput.text.toString())
-                append("已保存来源 URL：'${urlInput.text}'")
+                logLine("已保存来源 URL：'${urlInput.text}'")
             }
         })
 
@@ -108,13 +144,9 @@ class LauncherActivity : Activity() {
             setOnClickListener { dumpConfig() }
         })
 
-        log = TextView(this).apply {
-            setTextIsSelectable(true)
-        }
+        log = TextView(this)
         root.addView(log)
-        // Wrap the whole column in one scroll view so every control (incl. the
-        // top buttons) is reachable on any screen size; pin it to the top and
-        // inset below the status bar (targetSdk 35 windows are edge-to-edge).
+
         return ScrollView(this).apply {
             isFillViewport = true
             addView(root)
@@ -131,54 +163,48 @@ class LauncherActivity : Activity() {
 
     private fun launchProxy() {
         try {
-            // Faithful entry point: the same action GMS declares for the proxy.
+
             val intent = Intent("com.google.android.gms.mlkit.ACTION_SCAN_DOCUMENT")
                 .setPackage(packageName)
             startActivity(intent)
-            append("→ 已通过 ACTION_SCAN_DOCUMENT 启动 DocumentScanningActivity")
-            append("  （模块缺失 → 回退 → REQUEST_FEATURES_WITH_UI → 下载 → 加载）")
+            logLine("→ 已通过 ACTION_SCAN_DOCUMENT 启动 DocumentScanningActivity")
+            logLine("  （模块缺失 → 回退 → REQUEST_FEATURES_WITH_UI → 下载 → 加载）")
         } catch (e: Exception) {
-            append("✗ 启动代理失败：$e")
+            logLine("✗ 启动代理失败：$e")
             Log.w(TAG, "launchProxy failed", e)
         }
     }
 
-    /**
-     * One tap: ensure the module is installed+registered, then start the proxy.
-     * Because the module is now registered in this process, the proxy's
-     * resolveDynamicComponent() succeeds immediately and loads + runs the real
-     * module Activity directly — no fallback / download round-trip.
-     */
     private fun loadAndRun() {
-        append("一键加载并运行 …")
+        logLine("一键加载并运行 …")
         Thread {
             val result = ModuleInstaller.installForFeatures(
                 applicationContext, listOf("mlkit.docscan.ui")
-            ) { line -> runOnUiThread { append(line) } }
+            ) { line -> runOnUiThread { logLine(line) } }
             runOnUiThread {
                 if (result.success) {
-                    append("✓ 模块已就绪，正在启动 …")
+                    logLine("✓ 模块已就绪，正在启动 …")
                     try {
                         startActivity(Intent().setClassName(this, proxyClassName))
                     } catch (e: Exception) {
-                        append("✗ 启动失败：$e")
+                        logLine("✗ 启动失败：$e")
                         Log.w(TAG, "loadAndRun start failed", e)
                     }
                 } else {
-                    append("✗ 模块未就绪：缺少=${result.missing}")
+                    logLine("✗ 模块未就绪：缺少=${result.missing}")
                 }
             }
         }.start()
     }
 
     private fun installDocscanDirectly() {
-        append("正在直接安装 mlkit.docscan.ui 模块 …")
+        logLine("正在直接安装 mlkit.docscan.ui 模块 …")
         Thread {
             val result = ModuleInstaller.installForFeatures(
                 applicationContext, listOf("mlkit.docscan.ui")
-            ) { line -> runOnUiThread { append(line) } }
+            ) { line -> runOnUiThread { logLine(line) } }
             runOnUiThread {
-                append(if (result.success) "✓ 安装器执行成功；现在可启动代理"
+                logLine(if (result.success) "✓ 安装器执行成功；现在可启动代理"
                        else "✗ 安装未完成：缺少=${result.missing}")
             }
         }.start()
@@ -186,15 +212,15 @@ class LauncherActivity : Activity() {
 
     private fun registerModule(path: String) {
         if (path.isEmpty()) {
-            append("✗ 请先输入 APK 路径")
+            logLine("✗ 请先输入 APK 路径")
             return
         }
         val apk = File(path)
         if (!apk.exists()) {
-            append("✗ 文件不存在：$path")
+            logLine("✗ 文件不存在：$path")
             return
         }
-        append("正在注册 ${apk.name} …")
+        logLine("正在注册 ${apk.name} …")
         Thread {
             try {
                 val info = ModuleInfo(
@@ -204,9 +230,9 @@ class LauncherActivity : Activity() {
                 )
                 ChimeraConfigManager.updateModuleDownload(this, listOf(info))
                 ChimeraConfigManager.reload()
-                runOnUiThread { append("✓ 已注册 ${apk.name}；现在可尝试启动代理") }
+                runOnUiThread { logLine("✓ 已注册 ${apk.name}；现在可尝试启动代理") }
             } catch (e: Exception) {
-                runOnUiThread { append("✗ 注册失败：$e") }
+                runOnUiThread { logLine("✗ 注册失败：$e") }
                 Log.w(TAG, "registerModule failed", e)
             }
         }.start()
@@ -224,12 +250,16 @@ class LauncherActivity : Activity() {
             } catch (e: Exception) {
                 sb.append("打印出错：$e\n")
             }
-            runOnUiThread { append(sb.toString()) }
+            runOnUiThread { logLine(sb.toString()) }
         }.start()
     }
 
-    private fun append(line: String) {
-        log.append(line + "\n")
+    private val logBuffer = StringBuilder()
+
+    private fun logLine(line: String) {
+
+        logBuffer.append(line).append('\n')
+        log.text = logBuffer
         Log.d(TAG, line)
     }
 }

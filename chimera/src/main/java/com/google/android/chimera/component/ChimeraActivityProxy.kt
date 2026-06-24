@@ -136,15 +136,8 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
                 hasFeatureRequest = true
             }
 
-            // GMS (aamk): does NOT call super.onCreate() here.
-            // The framework's Activity.performCreate() already handles savedState
-            // restoration (including SavedStateRegistry.performRestore).
-            // Calling super.onCreate() again would cause
-            // "SavedStateRegistry was already restored" crash.
-
-            // Extract module state from wrapped Bundle (GMS: i(bundle, null))
             val moduleState = extractModuleState(savedInstanceState)
-            // Set Bundle ClassLoader so Parcelable objects can be deserialized (GMS: o(bundle))
+
             setBundleClassLoader(moduleState)
             getChimeraActivity().public_onCreate(moduleState)
         }
@@ -217,11 +210,6 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         getChimeraActivity().setTheme(newResId)
     }
 
-    /**
-     * GMS (aamk.p): Maps container theme ID to module theme ID with fallback chain.
-     * If the exact theme is not found in the module, tries parent themes via
-     * getThemeFallback() (which subclasses can override).
-     */
     private fun findModuleThemeResId(activity: Activity, resId: Int): Int {
         if (resId == 0) return 0
 
@@ -235,7 +223,7 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
                 )
                 if (moduleResId != 0) return moduleResId
             } catch (_: android.content.res.Resources.NotFoundException) {
-                // Theme not found in module, try fallback
+
             }
 
             visited.add(currentResId)
@@ -246,25 +234,12 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         return 0
     }
 
-    /**
-     * Subclasses can override to provide a fallback theme ID chain.
-     * Default: returns the same ID (no fallback → loop terminates).
-     */
     protected open fun getThemeFallback(themeResId: Int): Int = themeResId
 
-    /**
-     * GMS modules call getReferrer() to verify the calling app.
-     * The call chain: module.getReferrer() → ActivityProxyWrapper.getReferrer()
-     * → activityProxy.platform_getReferrer() → here.
-     *
-     * We need to ensure the referrer is correctly propagated from the original
-     * calling app through the proxy.
-     */
     override fun platform_getReferrer(): android.net.Uri? {
         val referrer = super.platform_getReferrer()
         Log.d(TAG, "platform_getReferrer: $referrer, callingPackage=$callingPackage, callingActivity=$callingActivity")
 
-        // Debug: test what the module's K() check would do
         if (referrer != null) {
             val host = referrer.host
             Log.d(TAG, "platform_getReferrer: host=$host")
@@ -280,8 +255,6 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
 
         if (referrer != null) return referrer
 
-        // Fallback: if framework getReferrer() returns null, construct from callingPackage
-        // or from the intent's referrer extra
         val intentReferrer = intent?.getParcelableExtra<android.net.Uri>("android.intent.extra.REFERRER")
         if (intentReferrer != null) {
             Log.d(TAG, "platform_getReferrer: using intent extra referrer: $intentReferrer")
@@ -294,7 +267,6 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
             return android.net.Uri.parse(referrerName)
         }
 
-        // Last resort: use callingPackage if available
         val pkg = callingPackage
         if (pkg != null) {
             val uri = android.net.Uri.parse("android-app://$pkg")
@@ -332,11 +304,6 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         return super.getSystemService(serviceName)
     }
 
-    /**
-     * GMS (aamk): intercepts View creation during layout inflation.
-     * Uses module ClassLoader to create custom Views defined in the module APK.
-     * "fragment" tags are not supported (Chimera limitation).
-     */
     override fun platform_onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet): View? {
         if ("fragment" == name) {
             Log.w(TAG, "Chimera does not support inflating fragments via XML at this time.")
@@ -361,14 +328,6 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         return super.platform_onCreateView(name, context, attrs)
     }
 
-    // ── SavedInstanceState 包装/解包 (对齐 GMS aamk / aatz) ──────────────
-
-    /**
-     * GMS (aamk): Wraps module's saved state inside "_chimera_module_state" Bundle,
-     * and saves module APK type/timestamp for version checking on restore.
-     * Also saves "_chimera_rpt_frg_cls" (Fragment class name) and
-     * "_chimera_attempt_ftr_req" (feature request flag).
-     */
     @SuppressLint("MissingSuperCall")
     override fun onSaveInstanceState(outState: Bundle) {
         val moduleState = Bundle()
@@ -377,14 +336,10 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         outState.putBoolean("_chimera_attempt_ftr_req", hasFeatureRequest)
     }
 
-    /**
-     * GMS (aamk): Extracts module state from wrapped Bundle.
-     * If module APK has changed since save, drops the old state to avoid crashes.
-     */
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         val moduleState = extractModuleState(savedInstanceState)
         if (moduleState == null) {
-            // Module changed or no saved state — pass empty Bundle to avoid NPE in framework
+
             super.platform_onRestoreInstanceState(Bundle())
             return
         }
@@ -396,55 +351,34 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         getChimeraActivity().public_onPostCreate(moduleState)
     }
 
-    /**
-     * Extract "_chimera_module_state" from the framework's savedInstanceState Bundle.
-     * Returns null if the module has changed (APK updated) or no state was saved.
-     */
     private fun extractModuleState(savedInstanceState: Bundle?): Bundle? {
         if (savedInstanceState == null) return null
         return savedInstanceState.getBundle("_chimera_module_state")
     }
 
-    /**
-     * GMS (aamk.o): Set the Bundle's ClassLoader to the module ClassLoader,
-     * so Parcelable objects serialized by the module can be deserialized correctly.
-     * Without this: BadParcelableException when reading custom Parcelables.
-     */
     private fun setBundleClassLoader(bundle: Bundle?) {
         if (bundle != null && this::moduleClassLoader.isInitialized) {
             bundle.classLoader = moduleClassLoader
         }
     }
 
-    /**
-     * GMS (aamk.n): Set the Intent extras ClassLoader to the module ClassLoader.
-     */
     private fun setIntentClassLoader(intent: Intent?) {
         if (intent != null && this::moduleClassLoader.isInitialized) {
             intent.setExtrasClassLoader(moduleClassLoader)
         }
     }
 
-    // ── Intent/Bundle ClassLoader lifecycle overrides ──────────────
-
-    /**
-     * GMS (aamk): Set extras ClassLoader before returning Intent to module code.
-     */
     override fun platform_getIntent(): Intent? {
         val intent = super.platform_getIntent()
         setIntentClassLoader(intent)
         return intent
     }
 
-    /**
-     * GMS (aamk): Set Intent extras ClassLoader + filter _chimera_fallback_only results.
-     */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         val activity = getChimeraActivity()
         if (data != null) {
             setIntentClassLoader(data)
-            // Results with _chimera_fallback_only are internal to the fallback mechanism
-            // and should not be forwarded to the real module implementation
+
             if (data.hasExtra("_chimera_fallback_only") && activity !is ChimeraFallbackActImpl) {
                 return
             }
@@ -452,21 +386,11 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         activity.public_onActivityResult(requestCode, resultCode, data)
     }
 
-    /**
-     * GMS (aamk): Set Intent extras ClassLoader before delegating to module.
-     */
     override fun onNewIntent(intent: Intent?) {
         setIntentClassLoader(intent)
         getChimeraActivity().public_onNewIntent(intent)
     }
 
-    // ── Transition 动画资源映射 ──────────────
-
-    /**
-     * GMS (aamk): Maps module animation resource IDs to container resource IDs
-     * before calling the framework's overridePendingTransition.
-     * Without this, module anim IDs are meaningless to the framework → no transition.
-     */
     @Suppress("DEPRECATION")
     override fun platform_overridePendingTransition(enterAnim: Int, exitAnim: Int) {
         if (this::containerClassLoader.isInitialized) {
@@ -499,5 +423,4 @@ abstract class ChimeraActivityProxy: BaseActivityProxy(), IChimeraActivityProxy,
         this.setProxyWrapper(proxy, context)
     }
 
-//    protected abstract fun resolveDynamicComponent(): Boolean
 }

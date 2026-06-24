@@ -60,7 +60,6 @@ import android.window.SplashScreen
 import java.io.FileDescriptor
 import java.io.PrintWriter
 
-
 interface IActivityProxy {
     fun platform_addContentView(view: View?, params: ViewGroup.LayoutParams?)
 

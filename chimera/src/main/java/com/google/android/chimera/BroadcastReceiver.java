@@ -5,20 +5,6 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.os.Bundle;
 
-/**
- * Chimera BroadcastReceiver — module-side base class.
- *
- * GMS equivalent: com.google.android.chimera.BroadcastReceiver
- * Hierarchy in GMS:
- *   ContextWrapper
- *     └── chimera.BroadcastReceiver (this)
- *           └── module's actual receiver impl
- *
- * The proxy (ChimeraBroadcastReceiverProxy) loads this class from the
- * module APK and delegates onReceive() to it. ProxyCallbacks allows
- * the module impl to call back into the real Android BroadcastReceiver
- * (e.g. goAsync(), abortBroadcast(), getResultCode()).
- */
 public abstract class BroadcastReceiver extends ContextWrapper implements InstanceProvider {
 
     private android.content.BroadcastReceiver containerReceiver;
@@ -56,10 +42,8 @@ public abstract class BroadcastReceiver extends ContextWrapper implements Instan
         attachBaseContext(context);
     }
 
-    // The module must implement this
     public abstract void onReceive(Context context, Intent intent);
 
-    // Delegation to container receiver
     public android.content.BroadcastReceiver.PendingResult goAsync() {
         return callbacks != null ? callbacks.superGoAsync() : null;
     }

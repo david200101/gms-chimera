@@ -16,4 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "gms-MLkit"
 include ':chimera'
+include ':playdl'
 include ':app'

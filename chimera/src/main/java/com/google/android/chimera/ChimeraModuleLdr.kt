@@ -67,9 +67,6 @@ object ChimeraModuleLdr {
             return existModuleContextRef
         }
 
-        // Reuse existing ref if the same APK is already loaded under a different moduleId.
-        // This prevents creating multiple ClassLoaders for the same APK, which causes
-        // UnsatisfiedLinkError when native libraries are loaded by different ClassLoaders.
         val apkPath = apkInfo.apkPath
         val existingByApk = loaderModuleContext.values.find {
             it.chimeraModuleApk?.getArchiveFilePath() == apkPath
@@ -103,7 +100,6 @@ object ChimeraModuleLdr {
             existModuleContextRef
         }
 
-
         val moduleApi = ChimeraApkLoader.getModuleApi(moduleContextRef.moduleApiClassname)
         if (moduleApi == null) {
             Log.w(TAG, "Failed to capture application context. ModuleApi not found for: ${moduleContextRef.moduleName}")
@@ -135,7 +131,6 @@ object ChimeraModuleLdr {
                 return@trace null
             }
 
-            // Try local resolution first, then ContentProvider-based fallback for client processes
             var apkInfo = resolveApkInfo(moduleId, targetModuleName)
             if (apkInfo == null) {
                 apkInfo = resolveApkInfoViaContentProvider(context, moduleId, targetModuleName)
@@ -152,7 +147,7 @@ object ChimeraModuleLdr {
     }
 
     private fun resolveApkInfo(moduleId: String, moduleName: String): ApkRegistry.ApkInfo? {
-        // 1. Try ChimeraConfigManager (works in GMS process where modules are registered)
+
         val chimeraModule = ChimeraConfigManager.findModuleByModuleId(moduleId)
             ?: ChimeraConfigManager.findModuleByModuleName(moduleName)
 
@@ -166,8 +161,6 @@ object ChimeraModuleLdr {
             }
         }
 
-        // 2. Fallback: scan GMS's chimera module directory on disk
-        // Handles cross-process case (client app process where ChimeraConfigManager is stale)
         val apkFile = findModuleApkOnDisk(moduleName)
         if (apkFile != null) {
             Log.d(TAG, "Resolved APK for $moduleName via disk scan: ${apkFile.absolutePath}")
@@ -181,31 +174,23 @@ object ChimeraModuleLdr {
         return null
     }
 
-    /**
-     * Scan GMS's chimera module directory for a downloaded APK.
-     * Handles cross-process case where ChimeraConfigManager doesn't have the registration.
-     * Uses multiple path resolution strategies to work in both GMS and client processes.
-     */
     private fun findModuleApkOnDisk(moduleName: String): File? {
         val apkPrefix = "dl-${moduleName}_"
 
-        // Strategy 1: ApkRegistry base path (works in GMS process)
         val basePath = ApkRegistry.resolveBasePath()
         if (basePath.isNotEmpty()) {
             val result = scanDirForApk(File(basePath), apkPrefix)
             if (result != null) return result
         }
 
-        // Strategy 2: Try well-known path directly (device-protected storage)
         try {
-            // GMS chimera modules are stored at:
-            // /data/user_de/0/com.google.android.gms/app_chimera/m/
+
             val deDir = File("/data/user_de/0/com.google.android.gms/app_chimera/m")
             if (deDir.exists() && deDir.canRead()) {
                 val result = scanDirForApk(deDir, apkPrefix)
                 if (result != null) return result
             }
-            // Fallback: credential-encrypted storage
+
             val ceDir = File("/data/data/com.google.android.gms/app_chimera/m")
             if (ceDir.exists() && ceDir.canRead()) {
                 val result = scanDirForApk(ceDir, apkPrefix)
@@ -215,7 +200,6 @@ object ChimeraModuleLdr {
             Log.d(TAG, "Could not access GMS chimera dir: ${e.message}")
         }
 
-        // Strategy 3: Try GMS package context (fallback)
         try {
             val app = com.google.android.gms.common.app.AppContext.get()
             val gmsContext = app?.createPackageContext("com.google.android.gms", 0)
@@ -237,23 +221,17 @@ object ChimeraModuleLdr {
         return null
     }
 
-    /**
-     * Strategy 4: Resolve APK via ContentProvider IPC (works in client processes).
-     * The chimera ContentProvider runs in the GMS process and can access module APK files.
-     * It serves APK files via openFile(), and the client caches them locally.
-     */
     private fun resolveApkInfoViaContentProvider(context: Context, moduleId: String, moduleName: String): ApkRegistry.ApkInfo? {
         try {
-            // Get module version from registry (needed for ApkInfo validation)
+
             val moduleEntry = ModuleRegistry.getModuleInfoByModuleId(moduleId)
             val moduleVersion = moduleEntry?.moduleVersion?.toString() ?: "1"
 
-            // Check if APK is already cached in client's cache directory
             val appContext = context.applicationContext ?: context
             val cacheDir = File(appContext.cacheDir, "chimera_modules")
             val cachedApk = File(cacheDir, "${moduleName}.apk")
             if (cachedApk.exists() && cachedApk.length() > 0) {
-                // Validate cached APK is a valid zip/APK file
+
                 if (isValidApk(cachedApk)) {
                     Log.d(TAG, "Using cached APK for $moduleName: ${cachedApk.absolutePath}")
                     return ApkRegistry.createDynamicApkInfo(
@@ -266,7 +244,6 @@ object ChimeraModuleLdr {
                 }
             }
 
-            // Query ContentProvider to get APK via file descriptor
             val uri = Uri.parse("content://com.google.android.gms.chimera/module_apk/$moduleId")
             val resolver = appContext.contentResolver ?: return null
             val pfd = try {
@@ -276,7 +253,6 @@ object ChimeraModuleLdr {
                 return null
             } ?: return null
 
-            // Copy APK to client's cache directory
             cacheDir.mkdirs()
             val tmpFile = File(cacheDir, "${moduleName}.apk.tmp")
             try {

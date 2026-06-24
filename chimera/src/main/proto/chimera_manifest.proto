@@ -4,17 +4,6 @@ package com.google.android.chimera.config;
 option java_multiple_files = true;
 option java_outer_classname = "ChimeraManifest";
 
-/**
- * ChimeraModuleStore
- * ----------------------------------------
- * Represents the complete storage structure for Chimera modules,
- * containing both the parsed ChimeraManifest and its optimized
- * lookup index.
- *
- * `manifest` holds the original module definitions as parsed;
- * `index` provides O(1) access to module routing and feature
- * version mapping during runtime.
- */
 message ChimeraManifestStore {
     repeated ChimeraModule chimeraModules = 1;
     ChimeraModuleCollections collections = 2;
@@ -40,7 +29,7 @@ message ChimeraModule {
     int32 moduleStatus = 16;
     int32 splitDeliveryType = 17;
 
-    string moduleId = 20; // custom field
+    string moduleId = 20;
 }
 
 message DependApkEntry {
@@ -70,17 +59,6 @@ message LocalModuleInfo {
     string localPath = 3;
 }
 
-
-/**
- * ChimeraManifest
- * ----------------------------------------
- * Represents the parsed Chimera manifest data structure
- * extracted from the ML Kit module.
- *
- * This message captures information about ML Kit's internal Chimera modules,
- * including module identifiers, versions, required APIs, and binding
- * relationships for Activities, Providers, and SliceProviders.
- */
 message ChimeraManifest {
     repeated ChimeraModuleManifest chimeraModuleManifests = 1;
 }

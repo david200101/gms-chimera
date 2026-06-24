@@ -60,12 +60,9 @@ abstract class BaseApplicationContext: ContextWrapper {
         return this.globalGmsState
     }
 
-
-
     fun getInSafeBoot(): Boolean {
         return this.inSafeBoot
     }
-
 
     fun setInSafeBoot() {
         this.inSafeBoot = true

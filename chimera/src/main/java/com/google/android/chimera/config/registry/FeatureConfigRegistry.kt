@@ -8,10 +8,6 @@ data class FeatureConfig(
 
 object FeatureConfigRegistry {
     private val features = listOf(
-//        FeatureConfig("mlkit.docscan.detect", 253534000, false),
-//        FeatureConfig("mlkit.docscan.enhance", 253534000, true),
-//        FeatureConfig("mlkit.docscan.shadow", 253534000, true),
-//        FeatureConfig("vision.barcode", 253534000, false),
 
         FeatureConfig("ABSENCE_REPORT", 1, false),
         FeatureConfig("ADR", 1, false),

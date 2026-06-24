@@ -1,11 +1,3 @@
-/*
- * The Chimera dynamic-module-loading kernel, extracted verbatim from GMS's
- * play-services-chimera-core. Built as a library so the host app (:app) and any
- * loaded module link against the SAME chimera types — the module's classes are
- * loaded into the host process, so their superclasses
- * (com.google.android.chimera.android.Activity, InstanceProvider, …) must be the
- * host's, not a private copy.
- */
 apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
 apply plugin: 'com.squareup.wire'
@@ -42,7 +34,7 @@ android {
 }
 
 dependencies {
-    // api so :app sees the wire-generated proto types (ModuleInfo, FeaturesMessage, …)
+
     api "com.squareup.wire:wire-runtime:$wireVersion"
     api "androidx.annotation:annotation:$annotationVersion"
     implementation "androidx.core:core-ktx:$coreVersion"

@@ -178,7 +178,6 @@ open class ModuleContext private constructor(): ContextThemeWrapper(null) {
         },
         moduleResources, updateResourcesConfiguration)
 
-
     constructor(
         context: Context,
         moduleContext: ModuleContext,
@@ -240,10 +239,6 @@ open class ModuleContext private constructor(): ContextThemeWrapper(null) {
         )
     }
 
-    /**
-     * GMS ModuleContext.c(): If the receiver is a DynamicBroadcastReceiver,
-     * inject this ModuleContext so the receiver can access module resources/classloader.
-     */
     private fun configureBroadcastReceiver(receiver: BroadcastReceiver?) {
         if (receiver is DynamicBroadcastReceiver) {
             (receiver as DynamicBroadcastReceiver).setModuleContext(this)
@@ -293,7 +288,7 @@ open class ModuleContext private constructor(): ContextThemeWrapper(null) {
         }
 
         try {
-            // GMS: passes updateResourcesConfiguration=true for display contexts
+
             return ModuleContext(super.createDisplayContext(display), this, chimeraModuleApk.getResources(), true)
         } catch (e: Exception) {
             throw RuntimeException("Failed to create module Resources", e)
@@ -303,7 +298,6 @@ open class ModuleContext private constructor(): ContextThemeWrapper(null) {
     override fun getApplicationContext(): Context {
         return parentModuleContext
     }
-
 
     override fun getApplicationInfo(): ApplicationInfo {
         return ModuleContext.threadLocalApplicationInfo.get() ?: super.getApplicationInfo()
@@ -353,15 +347,6 @@ open class ModuleContext private constructor(): ContextThemeWrapper(null) {
         return this.subModuleId
     }
 
-    /**
-     * GMS ModuleContext.getSystemService():
-     * - sensor: synchronized access
-     * - window: uses containerContext directly
-     * - user/wifi/connectivity: uses parentModuleContext's base context
-     *   (avoids module context restrictions for system-level services)
-     * - location: super (default)
-     * - all others: super (default)
-     */
     override fun getSystemService(name: String): Any? {
         return when (name) {
             "sensor" -> {
@@ -428,12 +413,6 @@ open class ModuleContext private constructor(): ContextThemeWrapper(null) {
         return super.registerReceiver(receiver, filter, broadcastPermission, scheduler, flags)
     }
 
-    /**
-     * Wraps PackageManager to handle privileged flags that require system app permissions.
-     * Real GMS is a system app and can use flags like MATCH_HIDDEN_UNTIL_INSTALLED_COMPONENTS.
-     * This app is not a system app, so these queries throw NameNotFoundException.
-     * This wrapper catches that and retries without the privileged flags.
-     */
     override fun getPackageManager(): PackageManager {
         return ModulePackageManager(containerContext.packageManager)
     }
@@ -454,13 +433,9 @@ open class ModuleContext private constructor(): ContextThemeWrapper(null) {
         return containerContext.bindService(service, conn, flags)
     }
 
-    /**
-     * If the intent action matches a Chimera bound service route, transform it
-     * via BoundService.getStartIntent so it targets the correct chimera container service.
-     */
     private fun resolveChimeraServiceIntent(intent: Intent): Intent? {
         val action = intent.action ?: return null
-        if (action.startsWith("com.google.android.chimera.")) return null // already chimera
+        if (action.startsWith("com.google.android.chimera.")) return null
         return BoundService.getStartIntent(containerContext, action)
     }
 

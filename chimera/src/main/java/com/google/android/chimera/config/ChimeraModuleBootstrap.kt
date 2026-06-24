@@ -51,7 +51,7 @@ object ChimeraModuleBootstrap {
         }
 
         val chimeraDir = ctx.getDir("chimera", Context.MODE_PRIVATE)
-        // Make chimera dirs world-readable so client processes can load module APKs via DynamiteModule
+
         chimeraDir.setReadable(true, false)
         chimeraDir.setExecutable(true, false)
         val moduleDir = File(chimeraDir, "m")
@@ -61,9 +61,8 @@ object ChimeraModuleBootstrap {
 
         ApkRegistry.init(moduleDir)
 
-        // Scan for previously downloaded APKs (in numbered subdirectories)
         val localModuleNames = mutableSetOf<String>()
-        // Map: moduleName -> apkPath (for module registration)
+
         val localModuleApks = mutableMapOf<String, String>()
         moduleDir.listFiles()?.forEach { entry ->
             val apkFiles = if (entry.isDirectory) {
@@ -79,7 +78,7 @@ object ChimeraModuleBootstrap {
                     val moduleName = match.groupValues[1]
                     localModuleNames.add(moduleName)
                     localModuleApks[moduleName] = apk.absolutePath
-                    // Ensure APK and parent dir are world-readable for cross-process DynamiteModule loading
+
                     apk.setReadable(true, false)
                     apk.parentFile?.setReadable(true, false)
                     apk.parentFile?.setExecutable(true, false)
@@ -97,7 +96,6 @@ object ChimeraModuleBootstrap {
             val collections = config.collections?.newBuilder() ?: ChimeraModuleCollections.Builder()
             var changed = false
 
-            // Service routes
             val existingServices = collections.serviceRoutes.map { it.containerName }.toSet()
             val newRoutes = CONTAINER_BOUND_SERVICES.filter { it.containerName !in existingServices }
             if (newRoutes.isNotEmpty()) {
@@ -106,7 +104,6 @@ object ChimeraModuleBootstrap {
                 changed = true
             }
 
-            // Provider routes
             val existingProviders = collections.providerRoutes.map { it.containerName }.toSet()
             val newProviderRoutes = CONTAINER_PROVIDER_ROUTES.filter { it.containerName !in existingProviders }
             if (newProviderRoutes.isNotEmpty()) {
@@ -115,7 +112,6 @@ object ChimeraModuleBootstrap {
                 changed = true
             }
 
-            // Receiver routes
             val existingReceivers = collections.receiverRoutes.map { it.containerName }.toSet()
             val newReceiverRoutes = CONTAINER_RECEIVER_ROUTES.filter { it.containerName !in existingReceivers }
             if (newReceiverRoutes.isNotEmpty()) {
@@ -129,18 +125,10 @@ object ChimeraModuleBootstrap {
         }
     }
 
-    /**
-     * Called after download to register features for newly downloaded modules.
-     */
     fun registerFeaturesForModules(moduleNames: List<String>) {
         registerLocalModuleFeatures(moduleNames.toSet())
     }
 
-    /**
-     * Register module entries in ChimeraConfigManager for locally available APKs.
-     * This ensures modules are findable via findModuleByModuleName/findModuleByModuleId
-     * even after GMS reinstall (when the proto config is reset).
-     */
     private fun registerLocalModules(localModuleApks: Map<String, String>) {
         if (localModuleApks.isEmpty()) return
 
@@ -181,10 +169,6 @@ object ChimeraModuleBootstrap {
         }
     }
 
-    /**
-     * Register optional features only for modules that are locally available.
-     * Features of missing modules will trigger download via FEATURE_CHECK_UPDATE_REQUIRED.
-     */
     private fun registerLocalModuleFeatures(localModuleNames: Set<String>) {
         Log.d(TAG, "registerLocalModuleFeatures: localModuleNames=$localModuleNames")
         if (localModuleNames.isEmpty()) return
@@ -215,10 +199,6 @@ object ChimeraModuleBootstrap {
         }
     }
 
-    /**
-     * Mapping of module names to the optional features they provide.
-     * Features not in this map are still registered via ChimeraManifest.pb from the APK itself.
-     */
     private val MODULE_FEATURE_MAP = mapOf(
         "MlkitDocscan.optional" to listOf(
             "mlkit.docscan.detect", "mlkit.docscan.enhance",
@@ -274,7 +254,7 @@ object ChimeraModuleBootstrap {
             containerName = ".clearcut.service.START"
             moduleChimeraName = ".chimera.PersistentDirectBootAwareApiService"
         },
-        // ── OCR Services ──
+
         ComponentRoute.build {
             containerName = ".ocr.service.START"
             moduleChimeraName = ".chimera.GmsApiService"
@@ -287,7 +267,7 @@ object ChimeraModuleBootstrap {
             containerName = ".ocr.service.ModelCleanUpTaskService"
             moduleChimeraName = ".chimera.GmsInternalBoundBrokerService"
         },
-        // ── TFLite Services ──
+
         ComponentRoute.build {
             containerName = ".learning.tflite.EXAMPLE_STORE"
             moduleChimeraName = ".chimera.GmsInternalBoundBrokerService"
@@ -300,7 +280,7 @@ object ChimeraModuleBootstrap {
             containerName = ".tflite.examplestore.TfLiteExampleStoreDataTtlService"
             moduleChimeraName = ".chimera.GmsInternalBoundBrokerService"
         },
-        // ── Games Services ──
+
         ComponentRoute.build {
             containerName = ".games.service.START"
             moduleChimeraName = ".chimera.GmsApiService"
@@ -345,7 +325,7 @@ object ChimeraModuleBootstrap {
             containerName = ".games.service.PlayerGameEventsCleanupService"
             moduleChimeraName = ".chimera.GmsInternalBoundBrokerService"
         },
-        // Play Games first-party
+
         ComponentRoute.build {
             containerName = ".play.games.service.START_1P"
             moduleChimeraName = ".chimera.GmsApiService"
@@ -353,7 +333,7 @@ object ChimeraModuleBootstrap {
     )
 
     private val CONTAINER_PROVIDER_ROUTES = listOf(
-        // Games ContentProvider
+
         ComponentRoute.build {
             containerName = ".games.chimera.GamesContentProviderProxy"
             moduleChimeraName = ".games.provider.PlayGamesContentProvider"
@@ -362,13 +342,13 @@ object ChimeraModuleBootstrap {
     )
 
     private val CONTAINER_RECEIVER_ROUTES = listOf(
-        // Games BroadcastReceiver
+
         ComponentRoute.build {
             containerName = ".games.chimera.InternalIntentReceiverProxy"
             moduleChimeraName = ".games.internalreceiver.entrypoint.InternalBroadcastReceiver"
             moduleId = "com.google.android.gms.games"
         },
-        // Vision BroadcastReceiver
+
         ComponentRoute.build {
             containerName = ".vision.DependencyBroadcastReceiverProxy"
             moduleChimeraName = ".vision.service.DependencyBroadcastReceiver"

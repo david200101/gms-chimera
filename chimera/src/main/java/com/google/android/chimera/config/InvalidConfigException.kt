@@ -10,4 +10,3 @@ class InvalidConfigException : Exception {
 
     constructor(throwable0: Throwable?) : super(throwable0)
 }
-

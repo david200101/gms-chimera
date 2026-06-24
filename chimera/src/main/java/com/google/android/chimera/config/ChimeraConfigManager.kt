@@ -70,7 +70,7 @@ object ChimeraConfigManager {
     }
 
     fun getFeatureConfigByName(name: String): FeatureDescriptor? = lock.read {
-//        currentConfig?.featureConfig?.find { it.featureName == name }
+
         return@read null
     }
 
@@ -141,21 +141,6 @@ object ChimeraConfigManager {
         }
     }
 
-//    private fun checkValidApk(chimeraManifestPB: ChimeraManifestPB): Boolean {
-//        return chimeraManifestPB.chimeraManifests.all { manifest ->
-//            !manifest.moduleId.isNullOrEmpty() &&
-//                    (manifest.moduleVersion == null || manifest.moduleVersion > 0) &&
-//                    !manifest.requiredApis.isNullOrEmpty()
-//        }
-//    }
-//    private fun scanApksRecursive(dir: File): List<File> {
-//        if (!dir.exists() || !dir.isDirectory) return emptyList()
-//
-//        return dir.walk()
-//            .filter { it.isFile && it.extension.equals("apk", ignoreCase = true) }
-//            .toList()
-//    }
-
     fun findChimeraActivity(activityName: String): ComponentRoute? {
         val targetName = activityName.removePrefix(Constants.GMS_PACKAGE_NAME)
         return getChimeraManifest()
@@ -188,7 +173,6 @@ object ChimeraConfigManager {
             ?.find { it.containerName == targetName }
     }
 
-
     private fun findRoute(currentClassName: String): ComponentRoute? {
         val manifest = getChimeraManifest()
         val key = currentClassName.removePrefix(getChimeraPrefix())
@@ -202,7 +186,6 @@ object ChimeraConfigManager {
         val route = findRoute(currentClassName) ?: return null
         return getChimeraManifest().chimeraModules.find { it.moduleId == route.moduleId }
     }
-
 
     fun findModuleByModuleId(moduleId: String): ChimeraModule? {
         return getChimeraManifest().chimeraModules.find { it.moduleId == moduleId }
@@ -279,7 +262,7 @@ object ChimeraConfigManager {
                         if (apiClassName.isNotEmpty()) moduleApiClassname = apiClassName
                     }.build()
                 } else {
-                    // Resolve moduleId: prefer manifest, fallback to ModuleRegistry lookup
+
                     val resolvedModuleId = manifest.moduleId.takeIf { !it.isNullOrEmpty() }
                         ?: com.google.android.chimera.config.registry.ModuleRegistry
                             .getModuleInfoByModuleName(moduleInfo.module_name)?.moduleId
@@ -306,7 +289,7 @@ object ChimeraConfigManager {
                         moduleId = manifest.moduleId
                     }
                 }
-                // Register service bindings from module manifest
+
                 newCollections.serviceRoutes += manifest.boundServiceBindings.map {
                     ComponentRoute.build {
                         containerName = it.containerName
@@ -314,7 +297,7 @@ object ChimeraConfigManager {
                         moduleId = manifest.moduleId
                     }
                 }
-                // Register provider bindings from module manifest
+
                 newCollections.providerRoutes += manifest.providerBindings.map {
                     ComponentRoute.build {
                         containerName = it.containerName
@@ -336,16 +319,13 @@ object ChimeraConfigManager {
                     newConfig.featureDescriptors += newDesc
                 }
 
-
                 newConfig.chimeraModules = newChimeraModules
             }
 
             newConfig.collections(newCollections.build())
-//            Log.i(TAG, "downloaded: ${android.util.Base64.encodeToString(newConfig.build().encode(), 0)}")
+
             newConfig.build()
         }
     }
-
-
 
 }

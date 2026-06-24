@@ -181,7 +181,6 @@ open class BaseActivityProxy: Activity(), IActivityProxy {
         return activityProxyWrapper?.public_dispatchTrackballEvent(event) ?: super.dispatchTrackballEvent(event)
     }
 
-
     override fun platform_dispatchTrackballEvent(event: MotionEvent?): Boolean {
         return super.dispatchTrackballEvent(event)
     }
@@ -429,7 +428,6 @@ open class BaseActivityProxy: Activity(), IActivityProxy {
         return activityProxyWrapper?.public_getIntent() ?: super.getIntent()
     }
 
-
     override fun platform_getIntent(): Intent? {
         return super.getIntent()
     }
@@ -475,7 +473,7 @@ open class BaseActivityProxy: Activity(), IActivityProxy {
     override fun platform_getLayoutInflater(): LayoutInflater {
         return super.getLayoutInflater()
     }
-    
+
     @java.lang.Deprecated
     override fun getLoaderManager(): LoaderManager? {
         return activityProxyWrapper?.public_getLoaderManager() ?: super.getLoaderManager()
@@ -723,7 +721,6 @@ open class BaseActivityProxy: Activity(), IActivityProxy {
     override fun isTaskRoot(): Boolean {
         return activityProxyWrapper?.public_isTaskRoot() ?: super.isTaskRoot()
     }
-
 
     override fun platform_isTaskRoot(): Boolean {
         return super.isTaskRoot()

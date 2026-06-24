@@ -12,21 +12,6 @@ import com.google.android.chimera.InstanceProvider
 import com.google.android.chimera.config.ChimeraConfigManager
 import com.google.android.chimera.config.ChimeraModuleBootstrap
 
-/**
- * Chimera BroadcastReceiver Proxy — equivalent of GMS's aamu/bbmc.
- *
- * Loads a dynamic module's chimera.BroadcastReceiver implementation and delegates
- * onReceive() to it. Unlike Service/ContentProvider, receivers are short-lived
- * so there is no ref-counting or shutdown timer.
- *
- * GMS architecture:
- *   aamu (ChimeraBroadcastReceiverProxy, abstract)
- *     └── bbmc (GmsBroadcastReceiverProxy)
- *           └── InternalIntentReceiverProxy (empty leaf)
- *
- * FlatBuffer config.fb lookup: binary search in receivers vector (offset 18)
- * by proxy class name → module index + impl class name.
- */
 abstract class ChimeraBroadcastReceiverProxy : android.content.BroadcastReceiver(),
     ChimeraModuleContextProvider,
     com.google.android.chimera.BroadcastReceiver.ProxyCallbacks {
@@ -35,13 +20,10 @@ abstract class ChimeraBroadcastReceiverProxy : android.content.BroadcastReceiver
         private const val TAG = "ChimeraBRProxy"
     }
 
-    /** Module ID to load (subclass must override) */
     abstract fun getModuleId(): String
 
-    /** Module name to load (subclass must override) */
     abstract fun getModuleName(): String
 
-    /** Chimera class name of the module's BroadcastReceiver implementation */
     abstract fun getChimeraReceiverClassName(): String
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,7 +32,7 @@ abstract class ChimeraBroadcastReceiverProxy : android.content.BroadcastReceiver
             ChimeraModuleBootstrap.ensureInitialized(context)
             val receiver = loadModuleReceiver(context)
             if (receiver != null) {
-                // Set the intent's ClassLoader to the module's ClassLoader
+
                 intent.extras?.classLoader = receiver.classLoader
                 receiver.onReceive(receiver, intent)
             } else {
@@ -111,8 +93,6 @@ abstract class ChimeraBroadcastReceiverProxy : android.content.BroadcastReceiver
         return null
     }
 
-    // ── ProxyCallbacks (module delegates back to container receiver) ──
-
     override fun superGoAsync(): PendingResult = goAsync()
     override fun superAbortBroadcast() = abortBroadcast()
     override fun superGetResultCode(): Int = resultCode
@@ -123,8 +103,6 @@ abstract class ChimeraBroadcastReceiverProxy : android.content.BroadcastReceiver
     override fun superSetResultData(data: String?) { resultData = data }
     override fun superSetResultExtras(extras: Bundle?) { setResultExtras(extras) }
     override fun superSetResult(code: Int, data: String?, extras: Bundle?) { setResult(code, data, extras) }
-
-    // ── ChimeraModuleContextProvider ──
 
     override fun createContextWrapper(proxy: Any?, baseContext: Context): Context {
         return GmsContextWrapper(baseContext)

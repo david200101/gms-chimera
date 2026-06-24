@@ -423,7 +423,6 @@ open class PackageManagerWrapper(private val wrapped: PackageManager) : PackageM
         return wrapped.canRequestPackageInstalls()
     }
 
-
     @TargetApi(29)
     override fun addWhitelistedRestrictedPermission(packageName: String, permName: String, whitelistFlags: Int): Boolean {
         return wrapped.addWhitelistedRestrictedPermission(packageName, permName, whitelistFlags)

@@ -11,7 +11,6 @@ import com.google.android.chimera.config.registry.ApkType
 import com.google.android.chimera.container.ModuleApi
 import java.lang.ref.WeakReference
 
-
 object ChimeraApkLoader {
     private const val TAG = "ChimeraApkLoader"
     private val moduleApiCache = HashMap<String, ModuleApi>()
@@ -144,7 +143,6 @@ object ChimeraApkLoader {
         lookupModuleCache.clear()
         lookupModuleCache.putAll(newLookupCache)
     }
-
 
     fun getModuleResources(chimeraModuleApk: ChimeraModuleApk): Resources? {
         if (chimeraModuleApk is ContainerApk) {

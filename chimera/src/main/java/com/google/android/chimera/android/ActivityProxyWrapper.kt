@@ -1298,15 +1298,7 @@ open class ActivityProxyWrapper: ContextThemeWrapper {
 
     open fun public_onCreate(bundle: Bundle?) {
         LemonTracer.trace(TAG, "onCreate") {
-//            log("$TAG classLoader: ${baseContext.classLoader}")
-//            log("$TAG theme: ${baseContext.theme}")
-//            log("$TAG package: ${getApplication()?.packageName}")
-//            log("$TAG package:2 ${baseContext?.packageName}")
-//            log("$TAG typearray: ${baseContext.obtainStyledAttributes(arrayOf(0x7F04014E).toIntArray()).hasValue(0)}")
-//            log("$TAG typearray:2 ${baseContext.obtainStyledAttributes(arrayOf(R.attr.colorPrimary).toIntArray()).hasValue(0)}")
-//            log("$TAG typearray:3 ${getApplication()?.obtainStyledAttributes(arrayOf(R.attr.colorPrimary).toIntArray())?.hasValue(0)}")
-//            log("$TAG *typearray:4 ${obtainStyledAttributes(arrayOf(0x7F04014E).toIntArray()).hasValue(0)}")
-//            log("$TAG typearray:5 ${obtainStyledAttributes(arrayOf(R.attr.colorPrimary).toIntArray()).hasValue(0)}")
+
             this.onCreate(bundle)
         }
     }
@@ -2394,21 +2386,17 @@ open class ActivityProxyWrapper: ContextThemeWrapper {
         return activityProxy.platform_startActionMode(callback, v)
     }
 
-
     override open fun startActivities(intents: Array<Intent?>) {
         activityProxy.platform_startActivities(intents)
     }
-
 
     override open fun startActivities(intents: Array<Intent?>, options: Bundle?) {
         activityProxy.platform_startActivities(intents, options)
     }
 
-
     override open fun startActivity(intent: Intent?) {
         activityProxy.platform_startActivity(intent)
     }
-
 
     override open fun startActivity(intent: Intent?, bundle: Bundle?) {
         activityProxy.platform_startActivity(intent, bundle)
@@ -2472,7 +2460,6 @@ open class ActivityProxyWrapper: ContextThemeWrapper {
     open fun startActivityIfNeeded(intent: Intent, requestCode: Int, options: Bundle?): Boolean {
         return activityProxy.platform_startActivityIfNeeded(intent, requestCode, options)
     }
-
 
     override fun startIntentSender(intentSender: IntentSender, fillInIntent: Intent?, flagsMask: Int, flagsValues: Int, extraFlags: Int) {
         activityProxy.platform_startIntentSender(intentSender, fillInIntent, flagsMask, flagsValues, extraFlags)
@@ -2592,4 +2579,3 @@ open class ActivityProxyWrapper: ContextThemeWrapper {
         activityProxy.platform_unregisterForContextMenu(view)
     }
 }
-

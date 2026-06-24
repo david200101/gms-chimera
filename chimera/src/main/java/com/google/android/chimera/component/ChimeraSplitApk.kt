@@ -62,7 +62,6 @@ class ChimeraSplitApk(
         }
     }
 
-
     override fun getArchiveFilePath(): String? {
         val applicationInfo = appContext.applicationInfo
         val splitNames = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -59,7 +59,6 @@ public abstract class Service extends ContextWrapper implements InstanceProvider
 
     public abstract IBinder onBind(Intent intent);
 
-
     public void onConfigurationChanged(Configuration configuration) {
     }
 

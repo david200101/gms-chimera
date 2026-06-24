@@ -4,7 +4,6 @@ import android.content.Context
 import com.google.android.chimera.GmsContextWrapper
 import com.google.android.chimera.trace.LemonTracer
 
-
 private const val TAG = "GmsActivityProxy"
 open class GmsActivityProxy: ChimeraActivityProxy() {
 

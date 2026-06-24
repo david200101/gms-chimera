@@ -10,4 +10,3 @@ interface ServiceLoader {
         inline fun <reified T : Service> static() = StaticServiceLoader(T::class.java)
     }
 }
-

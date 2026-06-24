@@ -9,7 +9,6 @@ import com.google.android.chimera.config.ModuleApkInfo
 import dalvik.system.DelegateLastClassLoader
 import dalvik.system.PathClassLoader
 
-
 open class InstalledApk: ChimeraModuleApk {
     private var packageName: String
 

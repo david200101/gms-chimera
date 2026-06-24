@@ -8,7 +8,6 @@ object FeatureCheckUtils {
 
     private fun validateFeatureList(featuresMessage: FeaturesMessage): Int {
 
-
         for (fd in featuresMessage.features) {
             Log.d("FeatureCheck", "Checking feature: ${fd.featureName}, version: ${fd.featureVersion}")
 
@@ -23,19 +22,12 @@ object FeatureCheckUtils {
                 return ModuleManager.FEATURE_CHECK_UNKNOWN_FEATURE
             }
 
-            // 如果需要判断更新逻辑，可以在这里加
-            // if (featureConfig.featureVersion < fd.version) {
-            //     Log.i("FeatureCheck", "Feature needs update: ${fd.featureName}")
-            //     return ModuleManager.FEATURE_CHECK_UPDATE_REQUIRED
-            // }
-
             Log.d("FeatureCheck", "Feature check passed: ${fd.featureName}")
         }
 
         Log.d("FeatureCheck", "All features checked successfully")
         return ModuleManager.FEATURE_CHECK_SUCCESS
     }
-
 
     fun checkFeatureListProto(bytes: ByteArray): Int {
         val features = try {

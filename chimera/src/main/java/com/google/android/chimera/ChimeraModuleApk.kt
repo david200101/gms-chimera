@@ -15,7 +15,6 @@ import com.google.android.chimera.config.registry.ApkRegistry
 import com.google.android.chimera.config.registry.ApkType
 import java.io.File
 
-
 abstract class ChimeraModuleApk(
     val context: Context,
     val apkType: Int,

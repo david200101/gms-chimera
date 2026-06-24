@@ -13,7 +13,6 @@ import com.google.android.chimera.config.ChimeraConfigManager
 import com.google.android.chimera.config.InvalidConfigException
 import org.chimera.common.Constants
 
-
 @ChimeraApiVersion(added = 0L)
 @Keep
 open class BoundService: ContextWrapper(null) {

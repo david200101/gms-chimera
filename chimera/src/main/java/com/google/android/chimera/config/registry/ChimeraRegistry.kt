@@ -40,7 +40,7 @@ object ChimeraRegistry {
             chimeraClassName = "com.google.android.gms.mlkit.docscan.ui.DocumentScanningChimeraActivity",
             moduleId = "com.google.android.gms.mlkit_docscan_ui"
         ),
-        // ── OCR Activities ──
+
         ComponentRoute(
             originClassName = "com.google.android.gms.ocr.SecuredCreditCardOcrActivity",
             chimeraClassName = "com.google.android.gms.ocr.credit.SecuredCreditCardOcrChimeraActivity",
@@ -56,7 +56,7 @@ object ChimeraRegistry {
             chimeraClassName = "com.google.android.gms.wallet.ocr.CardRecognitionShimChimeraActivity",
             moduleId = "com.google.android.gms.ocr"
         ),
-        // ── Games Activities ──
+
         ComponentRoute(
             originClassName = "com.google.android.gms.games.ui.ingame.InGameUiActivity",
             chimeraClassName = "com.google.android.gms.games.ui.ingame.InGameUiChimeraActivity",
@@ -147,7 +147,7 @@ object ChimeraRegistry {
             action = "com.google.android.gms.phenotype.service.START",
             chimeraClassName = "com.google.android.gms.chimera.PersistentApiService"
         ),
-        // ── OCR Services ──
+
         BoundServiceRoute(
             action = "com.google.android.gms.ocr.service.START",
             chimeraClassName = "com.google.android.gms.chimera.GmsApiService"
@@ -160,7 +160,7 @@ object ChimeraRegistry {
             action = "com.google.android.gms.ocr.service.ModelCleanUpTaskService",
             chimeraClassName = "com.google.android.gms.chimera.GmsInternalBoundBrokerService"
         ),
-        // ── TFLite Services ──
+
         BoundServiceRoute(
             action = "com.google.android.gms.learning.tflite.EXAMPLE_STORE",
             chimeraClassName = "com.google.android.gms.chimera.GmsInternalBoundBrokerService"
@@ -173,7 +173,7 @@ object ChimeraRegistry {
             action = "com.google.android.gms.tflite.examplestore.TfLiteExampleStoreDataTtlService",
             chimeraClassName = "com.google.android.gms.chimera.GmsInternalBoundBrokerService"
         ),
-        // ── Games Services ──
+
         BoundServiceRoute(
             action = "com.google.android.gms.games.service.START",
             chimeraClassName = "com.google.android.gms.chimera.GmsApiService"
@@ -224,7 +224,6 @@ object ChimeraRegistry {
         ),
     )
 
-    // ── ContentProvider Routes ──
     private val provider_routes = listOf(
         ProviderRoute(
             proxyClassName = "com.google.android.gms.games.chimera.GamesContentProviderProxy",
@@ -233,7 +232,6 @@ object ChimeraRegistry {
         ),
     )
 
-    // ── BroadcastReceiver Routes ──
     private val receiver_routes = listOf(
         ReceiverRoute(
             proxyClassName = "com.google.android.gms.games.chimera.InternalIntentReceiverProxy",

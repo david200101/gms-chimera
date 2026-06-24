@@ -49,7 +49,7 @@ class GmsModuleApi: ModuleApi() {
                 invokeStaticMethod(method, arrayOf(context))
                 Log.d(TAG, "Module context set for $targetClassName")
             } catch (e: NoSuchMethodException) {
-                // Some modules don't have setApplicationContextV0 — that's OK
+
                 Log.d(TAG, "No setApplicationContextV0 in $targetClassName, skipping")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set module context for $moduleName: $targetClassName", e)

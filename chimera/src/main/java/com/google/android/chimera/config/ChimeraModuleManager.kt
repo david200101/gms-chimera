@@ -11,14 +11,13 @@ import com.google.android.chimera.trace.LemonTracer
 import com.google.android.gms.common.app.AppContext
 import java.util.Map
 
-
 class ChimeraModuleManager(context: Context, private val moduleContext: ModuleContext?, private val hasModuleId: Boolean): ModuleManager() {
     private val TAG: String = ChimeraModuleManager::class.java.simpleName
     private var moduleInfo: ModuleInfo? = null
     private var moduleApkInfo: ModuleApkInfo? = null
 
     companion object {
-        /** Reverse mapping: feature name → module name (for installed-module lookup) */
+
         private val FEATURE_TO_MODULE_MAP = mapOf(
             "tflite_dynamite" to "TfliteDynamiteDynamite.integ",
             "vision.barcode" to "VisionBarcode.optional",
@@ -45,7 +44,6 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
         )
     }
 
-
     override fun checkFeaturesAreAvailable(featureCheck: FeatureCheck): Int {
         if (featureCheck.featureDescriptors.isEmpty()) {
             Log.d(TAG, "No feature descriptors provided, returning FEATURE_CHECK_SUCCESS")
@@ -59,7 +57,6 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
             for (descriptor in featureCheck.featureDescriptors) {
                 Log.d(TAG, "Checking feature: ${descriptor.featureName}")
 
-                // Check proto config first — features registered from installed modules
                 val installedFeature = ChimeraConfigManager.featureConfigByKey(descriptor.featureName)
                 if (installedFeature != null) {
                     Log.d(TAG, "Feature '${descriptor.featureName}' available from installed module")
@@ -72,8 +69,6 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
                     return FEATURE_CHECK_UNKNOWN_FEATURE
                 }
 
-                // For optional features, check if the module is installed in ChimeraConfigManager
-                // (feature might not be in proto but module APK could be registered)
                 if (featureConfig.isOptional) {
                     val moduleInstalled = FEATURE_TO_MODULE_MAP[descriptor.featureName]?.let { moduleName ->
                         val chimeraModule = ChimeraConfigManager.findModuleByModuleName(moduleName)
@@ -97,7 +92,6 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
         }
     }
 
-
     @Deprecated("This method is deprecated.")
     override fun checkFeaturesAreAvailable(featureList: FeatureList): Int {
         val protoBytes = featureList.getProtoBytes()
@@ -118,7 +112,7 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
             Log.e(TAG, "Feature check call didn't receive any featureNames")
             return null
         }
-        // Build FeatureList from registered features in ChimeraConfigManager
+
         val descriptors = features.mapNotNull { name ->
             val installed = ChimeraConfigManager.featureConfigByKey(name)
             if (installed != null) {
@@ -139,14 +133,10 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
         return if (descriptors.isNotEmpty()) FeatureList.fromDescriptors(descriptors) else null
     }
 
-    /**
-     * GMS (aarj): Reads all module descriptors from FlatBuffer config, builds ModuleInfo list.
-     * Build from ChimeraConfigManager's installed modules + ModuleRegistry.
-     */
     override fun getAllModules(): Collection<*> {
         val modules = mutableListOf<ModuleInfo>()
         for (entry in ModuleRegistry.getAllModules()) {
-            if (entry.moduleId.isEmpty()) continue // skip ROOT
+            if (entry.moduleId.isEmpty()) continue
             val chimeraModule = ChimeraConfigManager.findModuleByModuleId(entry.moduleId)
                 ?: ChimeraConfigManager.findModuleByModuleName(entry.moduleName)
             val apkInfo = ModuleApkInfo(
@@ -161,9 +151,6 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
         return modules
     }
 
-    /**
-     * GMS (aarj): Filters getAllModules() by metadata key presence.
-     */
     override fun getAllModulesWithMetadata(metadataKey: String): Collection<*> {
         return (getAllModules() as Collection<ModuleInfo>).filter { moduleInfo ->
             try {
@@ -181,10 +168,6 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
         return moduleContext.getFulfilledApis().getOrDefault(moduleName, -1)
     }
 
-    /**
-     * GMS (aarj): Builds ConfigInfo from FlatBuffer config (module sets, optional modules, flags).
-     * Build minimal ConfigInfo from ChimeraConfigManager.
-     */
     override fun getCurrentConfig(): ConfigInfo? {
         return ConfigInfo(emptyList<Any>(), (getAllModules() as Collection<*>).toList(), 0)
     }
@@ -215,17 +198,11 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
         }
     }
 
-    /**
-     * GMS (aarj): Reads third-party licenses from each module APK's metadata.
-     */
     @Suppress("UNCHECKED_CAST")
     override fun getThirdPartyLicenses(): java.util.Map<*, *> {
         return java.util.HashMap<Any, Any>() as java.util.Map<*, *>
     }
 
-    /**
-     * GMS (aarj): Sends Intent to PauseModuleUpdatesOperation to pause module auto-updates.
-     */
     override fun pauseModuleUpdates(moduleName: String, flags: Int) {
         if (!hasModuleId) throw IllegalStateException("Unable to get current module ID")
         Log.d(TAG, "pauseModuleUpdates($moduleName, $flags)")
@@ -233,16 +210,10 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
 
     override fun requestFeatures(request: FeatureRequest): Boolean {
         Log.d(TAG, "requestFeatures: $request")
-        // GMS implementation (aarj): builds a Bundle with requested/unrequested features
-        // and starts FeatureRequestOperation IntentService.
-        // Module download is handled by RequestModule in ModuleInstallService,
-        // so this is a no-op that returns true for compatibility.
+
         return true
     }
 
-    /**
-     * GMS (aarj): Sends Intent to PauseModuleUpdatesOperation to resume module auto-updates.
-     */
     override fun resumeModuleUpdates(moduleName: String) {
         if (!hasModuleId) throw IllegalStateException("Unable to get current module ID")
         Log.d(TAG, "resumeModuleUpdates($moduleName)")
@@ -282,7 +253,7 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
                     Log.w(TAG, "AppContext not initialized, initializing with application context")
                     (context.applicationContext as? android.app.Application)?.let { AppContext.init(it) }
                 }
-                // Ensure chimera modules are scanned and registered from disk
+
                 ChimeraModuleBootstrap.ensureInitialized(context)
 
                 ModuleContext.getModuleContext(context)?.let { existingContext ->
@@ -303,10 +274,6 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
             return BasicModuleInfo(moduleId, moduleContext.getModuleVersion(), moduleContext.getSubmoduleId())
         }
 
-        /**
-         * GMS (aare): Gets the ModuleContext, finds moduleId, then loads submodule.
-         * Similar but we don't have full submodule support yet.
-         */
         override fun createSubmoduleContext(
             context: Context,
             moduleName: String,
@@ -323,8 +290,7 @@ class ChimeraModuleManager(context: Context, private val moduleContext: ModuleCo
                 return null
             }
             Log.d(TAG, "createSubmoduleContext($moduleName) for moduleId=$moduleId")
-            // Submodule loading would require ChimeraModuleLdr integration
-            // For now, return null (not-required) or throw (required)
+
             if (require) {
                 Log.w(TAG, "Required submodule context not available: $moduleName")
                 throw IllegalStateException("Submodule not available: $moduleName")

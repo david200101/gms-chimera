@@ -8,20 +8,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 
-/**
- * Chimera ContentProvider — module-side base class.
- *
- * GMS equivalent: com.google.android.chimera.ContentProvider
- * Hierarchy in GMS:
- *   ContextWrapper
- *     └── chimera.ContentProvider (this)
- *           └── module's actual provider impl
- *
- * The proxy (ChimeraContentProviderProxy) holds an instance of this class
- * and delegates all provider methods to it. ProxyCallbacks allows
- * the module impl to call back into the real Android ContentProvider
- * (e.g. getCallingPackage()).
- */
 public abstract class ContentProvider extends ContextWrapper implements InstanceProvider {
 
     private android.content.ContentProvider containerProvider;
@@ -52,7 +38,6 @@ public abstract class ContentProvider extends ContextWrapper implements Instance
         attachBaseContext(context);
     }
 
-    // Abstract methods the module must implement
     public abstract boolean onCreate();
     public abstract Cursor query(Uri uri, String[] projection, String selection,
                                  String[] selectionArgs, String sortOrder);
@@ -62,7 +47,6 @@ public abstract class ContentProvider extends ContextWrapper implements Instance
     public abstract int update(Uri uri, ContentValues values,
                                String selection, String[] selectionArgs);
 
-    // Optional overrides with defaults
     public Bundle call(String method, String arg, Bundle extras) {
         return null;
     }

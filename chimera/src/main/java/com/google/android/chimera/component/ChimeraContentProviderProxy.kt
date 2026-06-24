@@ -15,21 +15,6 @@ import com.google.android.chimera.InstanceProvider
 import com.google.android.chimera.config.ChimeraConfigManager
 import com.google.android.chimera.config.ChimeraModuleBootstrap
 
-/**
- * Chimera ContentProvider Proxy — equivalent of GMS's aanr/bbmd.
- *
- * Loads a dynamic module's chimera.ContentProvider implementation and delegates
- * all provider methods to it. Ref-counted lazy loading: the module is loaded
- * on the first query/insert/update/delete/call, not at attachInfo() time.
- *
- * GMS architecture:
- *   aanr (ChimeraContentProviderProxy, abstract)
- *     └── bbmd (GmsContentProviderProxy)
- *           └── GamesContentProviderProxy (empty leaf)
- *
- * FlatBuffer config.fb lookup: binary search in providers vector (offset 20)
- * by proxy class name → module index + impl class name.
- */
 abstract class ChimeraContentProviderProxy : android.content.ContentProvider(),
     ChimeraModuleContextProvider,
     com.google.android.chimera.ContentProvider.ProxyCallbacks {
@@ -38,29 +23,20 @@ abstract class ChimeraContentProviderProxy : android.content.ContentProvider(),
         private const val TAG = "ChimeraCPProxy"
     }
 
-    /** The loaded module's ContentProvider implementation */
     private var moduleProvider: com.google.android.chimera.ContentProvider? = null
     private var loadAttempted = false
 
-    /** Module ID to load (subclass must override) */
     abstract fun getModuleId(): String
 
-    /** Module name to load (subclass must override) */
     abstract fun getModuleName(): String
 
-    /** Chimera class name of the module's ContentProvider implementation */
     abstract fun getChimeraProviderClassName(): String
 
     override fun onCreate(): Boolean {
-        // Lazy init: don't load the module here, wait for first call
+
         return true
     }
 
-    /**
-     * Ensure the module provider is loaded. Called before every delegation.
-     * GMS (aanr.a): ref-counted lazy load with shutdown timer.
-     * We simplify: no ref-counting, just lazy load once.
-     */
     private fun ensureModuleProvider(): com.google.android.chimera.ContentProvider? {
         moduleProvider?.let { return it }
         if (loadAttempted) return null
@@ -131,8 +107,6 @@ abstract class ChimeraContentProviderProxy : android.content.ContentProvider(),
         }
     }
 
-    // ── ContentProvider method delegation ──
-
     override fun query(
         uri: Uri, projection: Array<out String>?,
         selection: String?, selectionArgs: Array<out String>?,
@@ -175,17 +149,13 @@ abstract class ChimeraContentProviderProxy : android.content.ContentProvider(),
         super.shutdown()
     }
 
-    // ── ProxyCallbacks (module delegates back to container) ──
-
     override fun superGetCallingPackage(): String? = callingPackage
 
     override fun superGetContext(): Context? = context
 
     override fun superOnConfigurationChanged(config: Configuration?) {
-        // No-op for content providers
-    }
 
-    // ── ChimeraModuleContextProvider ──
+    }
 
     override fun createContextWrapper(proxy: Any?, baseContext: Context): Context {
         return GmsContextWrapper(baseContext)

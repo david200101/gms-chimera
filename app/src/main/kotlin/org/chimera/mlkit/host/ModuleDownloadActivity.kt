@@ -10,14 +10,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import com.google.android.chimera.config.FeaturesMessage
 
-/**
- * Standalone counterpart to GMS's ModuleDownloadChimeraActivity. It receives
- * `com.google.android.chimera.container.REQUEST_FEATURES_WITH_UI` from
- * ChimeraFallbackActImpl, resolves the requested features to module APK(s),
- * installs them via [ModuleInstaller], and returns RESULT_OK. The fallback then
- * re-checks features (now SUCCESS) and recreate()s the proxy, which loads the
- * freshly-installed module and runs the real implementation.
- */
 class ModuleDownloadActivity : Activity() {
 
     private val TAG = "ModuleDownloadActivity"
@@ -60,7 +52,6 @@ class ModuleDownloadActivity : Activity() {
         }.start()
     }
 
-    /** Decode the FeaturesMessage proto the fallback put in chimera.FEATURE_LIST. */
     private fun readRequestedFeatures(): List<String> {
         val bytes = intent?.getByteArrayExtra("chimera.FEATURE_LIST")
         if (bytes != null) {
@@ -83,7 +74,7 @@ class ModuleDownloadActivity : Activity() {
         }
         root.addView(TextView(this).apply { text = "正在下载模块…" })
         root.addView(ProgressBar(this))
-        status = TextView(this).apply { setTextIsSelectable(true) }
+        status = TextView(this)
         root.addView(status)
         return root
     }
