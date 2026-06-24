@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+
+
+option java_package = "com.google.android.gms.chimera";
+option java_multiple_files = false;
+
+message ModuleFile {
+    repeated ModuleInfo modules = 1;
+}
+
+message ModuleInfo {
+    string source = 1;
+    int32 status = 2;
+    string filename = 3;
+    string sha256_hash = 4;
+    int32 priority = 5;
+    string module_name = 6;
+    string module_version = 7;
+}

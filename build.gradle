@@ -1,0 +1,35 @@
+/*
+ * Root build script for gms-MLkit — a standalone extraction of the GMS
+ * Chimera dynamic-module-loading kernel. Versions mirror the GMS repo this
+ * was extracted from so the copied kernel sources compile unchanged.
+ */
+buildscript {
+    ext.kotlinVersion = '1.9.22'
+    ext.annotationVersion = '1.7.1'
+    ext.coreVersion = '1.12.0'
+    ext.fragmentVersion = '1.6.2'
+    ext.wireVersion = '4.9.9'
+
+    ext.androidBuildGradleVersion = '8.2.2'
+    ext.androidBuildVersionTools = '34.0.0'
+
+    ext.androidMinSdk = 24
+    ext.androidTargetSdk = 35
+    ext.androidCompileSdk = 35
+
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath "com.android.tools.build:gradle:$androidBuildGradleVersion"
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+        classpath "com.squareup.wire:wire-gradle-plugin:$wireVersion"
+    }
+}
+
+allprojects {
+    group = 'org.chimera.mlkit'
+    version = '1.0'
+}

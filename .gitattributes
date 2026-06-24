@@ -1,0 +1,13 @@
+# Normalize line endings: LF in the repo for text files
+* text=auto eol=lf
+
+# Windows batch scripts need CRLF
+*.bat text eol=crlf
+
+# Treat these as binary (never convert / diff)
+*.jar  binary
+*.apk  binary
+*.png  binary
+*.pb   binary
+*.keystore binary
+*.jks  binary

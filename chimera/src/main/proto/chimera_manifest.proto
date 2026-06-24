@@ -1,0 +1,108 @@
+syntax = "proto3";
+package com.google.android.chimera.config;
+
+option java_multiple_files = true;
+option java_outer_classname = "ChimeraManifest";
+
+/**
+ * ChimeraModuleStore
+ * ----------------------------------------
+ * Represents the complete storage structure for Chimera modules,
+ * containing both the parsed ChimeraManifest and its optimized
+ * lookup index.
+ *
+ * `manifest` holds the original module definitions as parsed;
+ * `index` provides O(1) access to module routing and feature
+ * version mapping during runtime.
+ */
+message ChimeraManifestStore {
+    repeated ChimeraModule chimeraModules = 1;
+    ChimeraModuleCollections collections = 2;
+    repeated FeatureDescriptor featureDescriptors = 3;
+}
+
+message ChimeraModule {
+    int32 type = 1;
+    string installedApkPath = 2;
+    int64 timestamp = 3;
+    string moduleApiClassname = 4;
+    string packageName = 5;
+    string versionName = 6;
+    int32 versionCode = 7;
+    int32 sourceType = 8;
+    repeated DependApkEntry dependencyModules = 9;
+    int32 required = 10;
+    int32 moduleType = 11;
+    string sourceUri = 12;
+    string moduleName = 13;
+    string moduleVersion = 14;
+    string reservedString = 15;
+    int32 moduleStatus = 16;
+    int32 splitDeliveryType = 17;
+
+    string moduleId = 20; // custom field
+}
+
+message DependApkEntry {
+    string packageName = 1;
+    string moduleName = 2;
+    string version = 3;
+}
+
+message ChimeraModuleCollections {
+    string chimeraClassNamePrefix = 4;
+    repeated ComponentRoute activeRoutes = 1;
+    repeated ComponentRoute boundServiceRoutes = 2;
+    repeated ComponentRoute serviceRoutes = 3;
+    repeated ComponentRoute providerRoutes = 5;
+    repeated ComponentRoute receiverRoutes = 6;
+}
+
+message ComponentRoute {
+    string containerName = 1;
+    string moduleChimeraName = 2;
+    string moduleId = 3;
+}
+
+message LocalModuleInfo {
+    string moduleId = 1;
+    string moduleChimeraName = 2;
+    string localPath = 3;
+}
+
+
+/**
+ * ChimeraManifest
+ * ----------------------------------------
+ * Represents the parsed Chimera manifest data structure
+ * extracted from the ML Kit module.
+ *
+ * This message captures information about ML Kit's internal Chimera modules,
+ * including module identifiers, versions, required APIs, and binding
+ * relationships for Activities, Providers, and SliceProviders.
+ */
+message ChimeraManifest {
+    repeated ChimeraModuleManifest chimeraModuleManifests = 1;
+}
+
+message ChimeraModuleManifest {
+    string moduleId = 1;
+    int32 moduleVersion = 2;
+    string requiredApis = 3;
+    repeated ComponentBinding providerBindings = 8;
+    repeated ComponentBinding activityBindings = 10;
+    string chimeraClassNamePrefix = 12;
+    repeated ComponentBinding boundServiceBindings = 13;
+    repeated FeatureDescriptor featureDescriptors = 15;
+    repeated ComponentBinding sliceProviderBindings = 18;
+}
+
+message ComponentBinding {
+    string containerName = 1;
+    string moduleChimeraName = 2;
+}
+
+message FeatureDescriptor {
+    optional string featureName = 1;
+    optional int64 featureVersion = 2;
+}

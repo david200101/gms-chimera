@@ -1,0 +1,80 @@
+syntax = "proto2";
+package com.google.android.chimera.config;
+import "chimera_manifest.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "ModuleManagerProto";
+
+enum DeviceType {
+  DEVICE_TYPE_UNKNOWN = 0;
+  DEVICE_TYPE_PHONE = 1;
+  DEVICE_TYPE_PHONE_GO = 2;
+  DEVICE_TYPE_TV = 3;
+  DEVICE_TYPE_WEARABLE = 4;
+  DEVICE_TYPE_AUTOMOTIVE = 5;
+  DEVICE_TYPE_BATTLESTAR = 6;
+  DEVICE_TYPE_CHROME_OS = 7;
+  DEVICE_TYPE_XR = 8;
+  DEVICE_TYPE_DESKTOP = 9;
+}
+
+message ConfigMessage {
+  repeated DeviceType deviceTypes = 1;
+  optional int32 d = 2;
+  optional int32 e = 3;
+  optional int32 f = 4;
+}
+
+message FeatureMessage {
+  optional string featureName = 1;
+  optional int64 featureVersion = 2;
+  optional bool e = 3;
+  optional bool f = 4;
+  optional bool g = 5;
+  repeated FeatureDescriptor featureDescriptor = 6;
+  repeated ConfigMessage i = 7;
+}
+
+message FeaturesMessage {
+  repeated FeatureMessage features = 1;
+}
+
+
+message ModuleApkInfo {
+  optional int32 apkType = 1;
+  optional string sourcePath = 2;
+  optional int64 lastUpdated = 3;
+  optional string moduleApiName = 4;
+  optional string packageName = 5;
+  optional string versionName = 6;
+  optional int32 versionCode = 7;
+  optional int32 sourceType = 8;
+  repeated ModuleComponent components = 9;
+  optional ConfigUsage configUsage = 10;
+  optional int32 moduleType = 12;
+  optional string sourceUri = 13;
+  optional string moduleName = 14;
+  optional string moduleVersion = 15;
+  optional string fingerPrint = 16;
+  optional string dependencies = 17;
+  optional int32 priority = 18;
+}
+
+enum ApkDescriptor {
+  APK_DESCRIPTOR_UNKNOWN = 0;
+  APK_DESCRIPTOR_CONTAINER = 1;
+  APK_DESCRIPTOR_INSTALLED = 2;
+  APK_DESCRIPTOR_FILE = 3;
+  APK_DESCRIPTOR_SPLIT = 4;
+}
+
+enum ConfigUsage {
+  CONFIG_USE_CONTAINER = 0;
+  CONFIG_USE_REQUIRED = 1;
+  CONFIG_USE_OPTIONAL = 2;
+}
+
+message ModuleComponent {
+  optional int32 c = 1;
+  repeated int32 d = 2;
+}

@@ -1,0 +1,14 @@
+package com.google.android.chimera.config.registry
+
+enum class DeviceType() {
+    DEVICE_TYPE_UNKNOWN,
+    DEVICE_TYPE_PHONE,
+    DEVICE_TYPE_PHONE_GO,
+    DEVICE_TYPE_TV,
+    DEVICE_TYPE_WEARABLE,
+    DEVICE_TYPE_AUTOMOTIVE,
+    DEVICE_TYPE_BATTLESTAR,
+    DEVICE_TYPE_CHROME_OS,
+    DEVICE_TYPE_XR,
+    DEVICE_TYPE_DESKTOP
+}

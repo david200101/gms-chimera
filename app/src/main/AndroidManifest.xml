@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      QUERY_ALL_PACKAGES lets the host inspect the GMS package when
+      resolving the on-disk chimera module directory. Reading the real module
+      APKs additionally requires those files to be world-readable (the GMS side
+      makes them so in ChimeraModuleBootstrap.doInit()).
+    -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!--
+      The loaded module runs in THIS app's process and under THIS app's UID, so
+      any permission it uses must be declared (and granted) by the host. The real
+      DocumentScanning module opens the camera to scan; it may also persist scans.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <application
+        android:name="org.chimera.mlkit.host.HostApplication"
+        android:allowBackup="true"
+        android:label="gms-MLkit Chimera Host"
+        android:theme="@android:style/Theme.Material.Light">
+
+        <activity
+            android:name="org.chimera.mlkit.host.LauncherActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          The Chimera proxy Activity (same declaration GMS uses). It carries
+          NO implementation itself: at attachBaseContext() ChimeraActivityProxy
+          resolves the matching module APK, loads it through a dedicated
+          ClassLoader, reflectively builds the real DocumentScanningChimeraActivity
+          and forwards every lifecycle call. If the module is missing it falls back
+          to ChimeraFallbackActImpl, which reads the chimera.requested_features
+          meta-data below and fires REQUEST_FEATURES_WITH_UI to trigger download.
+        -->
+        <activity
+            android:name="com.google.android.gms.mlkit.docscan.ui.DocumentScanningActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="false"
+            android:theme="@style/Theme.GoogleMaterial3.Dark.NoActionBar"
+            tools:targetApi="24">
+            <intent-filter>
+                <action android:name="com.google.android.gms.mlkit.ACTION_SCAN_DOCUMENT"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <meta-data
+                android:name="chimera.requested_features"
+                android:value="mlkit.docscan.ui"/>
+        </activity>
+
+        <!--
+          Handles the feature-download request that ChimeraFallbackActImpl emits
+          (action com.google.android.chimera.container.REQUEST_FEATURES_WITH_UI).
+          In GMS this is ModuleDownloadChimeraActivity talking to the signed
+          Play backend; here it resolves the feature → module(s) via
+          DynamicModuleRegistry and installs each APK from a reachable source
+          (local dir / assets / HTTP), then registers them so the proxy can load.
+        -->
+        <activity
+            android:name="org.chimera.mlkit.host.ModuleDownloadActivity"
+            android:exported="false"
+            android:theme="@style/Theme.GoogleMaterial3.Dark.NoActionBar">
+            <intent-filter>
+                <action android:name="com.google.android.chimera.container.REQUEST_FEATURES_WITH_UI"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+
+    </application>
+</manifest>

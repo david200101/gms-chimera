@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The container-side theme referenced by the proxy Activity. The real module
+      maps its own theme over this at runtime (ChimeraResource), so the container
+      theme only needs to exist; a framework dark NoActionBar theme is enough
+      without pulling in a Material3 dependency.
+    -->
+    <style name="Theme.GoogleMaterial3.Dark.NoActionBar" parent="@android:style/Theme.Material.NoActionBar" />
+</resources>
