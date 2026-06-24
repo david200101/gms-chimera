@@ -9,27 +9,23 @@ wire {
 }
 
 android {
-    namespace "org.chimera.kernel"
+    namespace = "org.chimera.kernel"
 
-    compileSdkVersion androidCompileSdk
-    buildToolsVersion "$androidBuildVersionTools"
+    compileSdk = androidCompileSdk
 
     defaultConfig {
-        minSdkVersion androidMinSdk
-        targetSdkVersion androidTargetSdk
-    }
-
-    sourceSets {
-        main.java.srcDirs += 'src/main/kotlin'
+        minSdk = androidMinSdk
     }
 
     compileOptions {
-        sourceCompatibility = 1.8
-        targetCompatibility = 1.8
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
+}
 
-    kotlinOptions {
-        jvmTarget = 1.8
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
     }
 }
 

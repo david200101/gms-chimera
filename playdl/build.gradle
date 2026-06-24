@@ -9,31 +9,27 @@ wire {
 }
 
 android {
-    namespace "org.chimera.playdl"
+    namespace = "org.chimera.playdl"
 
-    compileSdkVersion androidCompileSdk
-    buildToolsVersion "$androidBuildVersionTools"
+    compileSdk = androidCompileSdk
 
     defaultConfig {
-        minSdkVersion androidMinSdk
-        targetSdkVersion androidTargetSdk
+        minSdk = androidMinSdk
     }
 
     buildFeatures {
         buildConfig = true
     }
 
-    sourceSets {
-        main.java.srcDirs += 'src/main/kotlin'
-    }
-
     compileOptions {
-        sourceCompatibility = 1.8
-        targetCompatibility = 1.8
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
+}
 
-    kotlinOptions {
-        jvmTarget = 1.8
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
     }
 }
 

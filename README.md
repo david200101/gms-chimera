@@ -181,7 +181,7 @@ module if you need container resource mapping.
 ## Build configuration
 
 Versions mirror the source GMS repo so the copied kernel compiles unchanged:
-AGP 8.2.2, Gradle 8.11.1, Kotlin 1.9.22, Wire 4.9.9, compileSdk 35, minSdk 24.
+AGP 8.2.2, Gradle 8.11.1, Kotlin 1.9.22, Wire 4.9.9, compileSdk 36, minSdk 30, targetSdk 36.
 `gradle.properties` pins `org.gradle.java.home` to the Android Studio JBR (JDK 21);
 adjust it (and `local.properties` `sdk.dir`) for your machine.
 

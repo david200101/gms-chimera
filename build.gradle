@@ -1,9 +1,9 @@
 buildscript {
-    ext.kotlinVersion = '1.9.22'
+    ext.kotlinVersion = '2.3.10'
     ext.annotationVersion = '1.7.1'
     ext.coreVersion = '1.12.0'
     ext.fragmentVersion = '1.6.2'
-    ext.wireVersion = '4.9.9'
+    ext.wireVersion = '5.3.0'
 
     ext.coroutineVersion = '1.7.3'
     ext.okHttpVersion = '4.12.0'
@@ -13,12 +13,12 @@ buildscript {
     ext.preferenceVersion = '1.2.0'
     ext.lifecycleVersion = '2.7.0'
 
-    ext.androidBuildGradleVersion = '8.2.2'
-    ext.androidBuildVersionTools = '34.0.0'
+    ext.androidBuildGradleVersion = '9.0.1'
+    ext.androidBuildVersionTools = '36.0.0'
 
-    ext.androidMinSdk = 24
-    ext.androidTargetSdk = 35
-    ext.androidCompileSdk = 35
+    ext.androidMinSdk = 30
+    ext.androidTargetSdk = 36
+    ext.androidCompileSdk = 36
 
     repositories {
         google()
