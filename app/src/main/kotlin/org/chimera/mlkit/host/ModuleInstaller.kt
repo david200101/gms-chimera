@@ -42,85 +42,139 @@ object ModuleInstaller {
         val success get() = installed.isNotEmpty() && missing.isEmpty()
     }
 
+    data class ResolvedApk(val moduleName: String, val version: String, val file: File)
+
+    data class FeatureExport(
+        val feature: String,
+        val moduleId: String,
+        val moduleName: String,
+        val apks: List<ResolvedApk>
+    )
+
     fun installForFeatures(
         context: Context,
         features: List<String>,
-        onProgress: (String) -> Unit
+        onProgress: (String) -> Unit,
+        onPercent: (Int) -> Unit = {}
     ): Result {
         val entries = features
             .flatMap { DynamicModuleRegistry.getRawModulesForFeature(it) }
             .distinct()
         if (entries.isEmpty()) {
-            onProgress("未找到与功能对应的模块：$features")
+            onProgress("No modules found for features: $features")
             return Result(emptyList(), features)
         }
 
         val requiredNames = features
             .mapNotNull { DynamicModuleRegistry.getByFeature(it)?.moduleName }
             .toSet()
-        onProgress("待安装模块：$entries（必需：$requiredNames）")
+        onProgress("Modules to install: $entries (required: $requiredNames)")
 
-        val anyMissing = entries.withIndex().any { (idx, entry) ->
-            val (name, ver) = splitEntry(entry)
-            !targetApk(context, name, ver, idx).let { it.exists() && it.length() > 0 }
-        }
-
-        val delivered = if (anyMissing) {
-            fetchDeliveredFiles(context, entries, onProgress)
-        } else {
-            onProgress("全部模块已在本地磁盘，跳过在线 moduleDelivery 请求")
-            emptyMap()
-        }
-
-        val installed = mutableListOf<ModuleInfo>()
-        val missing = mutableListOf<String>()
-
-        for ((idx, entry) in entries.withIndex()) {
-            val (name, ver) = splitEntry(entry)
-            onProgress("[${idx + 1}/${entries.size}] 正在解析 $name …")
-
-            val apkFile = fetchModule(context, name, ver, idx, delivered[entry]) { onProgress("    $it") }
-            if (apkFile == null) {
-                Log.w(TAG, "No source found for $entry")
-                onProgress("    ✗ 找不到 $name 的来源（请放入 dl APK 或设置来源 URL）")
-                missing.add(entry)
-                continue
-            }
-            if (!isValidApk(apkFile)) {
-                onProgress("    ✗ $name 的 APK 无效，已删除")
-                apkFile.delete()
-                missing.add(entry)
-                continue
-            }
-
-            apkFile.setWritable(false, false)
-            apkFile.setExecutable(false, false)
-            apkFile.parentFile?.setReadable(true, false)
-            apkFile.parentFile?.setExecutable(true, false)
-            apkFile.setReadable(true, false)
-
-            installed.add(
-                ModuleInfo(
-                    source = "file://${apkFile.absolutePath}",
-                    module_name = name,
-                    module_version = ver,
-                    filename = apkFile.name,
-                    priority = idx
-                )
+        val fetched = fetchEntries(context, entries, onProgress, onPercent)
+        val installed = fetched.mapIndexed { idx, r ->
+            ModuleInfo(
+                source = "file://${r.file.absolutePath}",
+                module_name = r.moduleName,
+                module_version = r.version,
+                filename = r.file.name,
+                priority = idx
             )
-            onProgress("    ✓ ${apkFile.name}（${apkFile.length()} 字节）")
         }
 
         if (installed.isNotEmpty()) {
-            onProgress("正在向 ChimeraConfigManager 注册 ${installed.size} 个模块 …")
+            onProgress("Registering ${installed.size} module(s) …")
             ChimeraConfigManager.updateModuleDownload(context, installed)
             ChimeraModuleBootstrap.registerFeaturesForModules(installed.map { it.module_name })
             ChimeraConfigManager.reload()
         }
         val installedNames = installed.map { it.module_name }.toSet()
-
         val missingRequired = requiredNames.filter { it !in installedNames }
         return Result(installed.map { it.module_name }, missingRequired)
+    }
+
+    /**
+     * Ensure the APKs for every selected [features] are on disk (downloading any
+     * that are missing), then return the per-feature → APK mapping for export.
+     * Downloads are de-duplicated across features.
+     */
+    fun resolveForExport(
+        context: Context,
+        features: List<String>,
+        onProgress: (String) -> Unit,
+        onPercent: (Int) -> Unit = {}
+    ): List<FeatureExport> {
+        val perFeatureEntries = features.associateWith { DynamicModuleRegistry.getRawModulesForFeature(it) }
+        val union = perFeatureEntries.values.flatten().distinct()
+        val fetched = fetchEntries(context, union, onProgress, onPercent)
+        val byEntry = fetched.associateBy { "${it.moduleName}:${it.version}" }
+        return features.map { feature ->
+            val module = DynamicModuleRegistry.getByFeature(feature)
+            val apks = perFeatureEntries[feature].orEmpty().mapNotNull { byEntry[it] }
+            FeatureExport(feature, module?.moduleId ?: "", module?.moduleName ?: "", apks)
+        }
+    }
+
+    /**
+     * Resolve [entries] (moduleName:version) to on-disk APKs, downloading any that
+     * are missing. Reports a coarse 0..100 [onPercent] across the whole batch.
+     */
+    fun isFeatureDownloaded(context: Context, feature: String): Boolean {
+        val entries = DynamicModuleRegistry.getRawModulesForFeature(feature)
+        if (entries.isEmpty()) return false
+        return entries.all { entry ->
+            val (name, ver) = splitEntry(entry)
+            findExistingApk(context, name, ver) != null
+        }
+    }
+
+    private fun fetchEntries(
+        context: Context,
+        entries: List<String>,
+        onLog: (String) -> Unit,
+        onPercent: (Int) -> Unit
+    ): List<ResolvedApk> {
+        val anyMissing = entries.withIndex().any { (idx, entry) ->
+            val (name, ver) = splitEntry(entry)
+            !(targetApk(context, name, ver, idx).let { it.exists() && it.length() > 0 }) &&
+                findExistingApk(context, name, ver) == null
+        }
+        val delivered = if (anyMissing) {
+            fetchDeliveredFiles(context, entries, onLog)
+        } else {
+            onLog("All modules already on disk, skipping online moduleDelivery request")
+            emptyMap()
+        }
+
+        val out = mutableListOf<ResolvedApk>()
+        val total = entries.size.coerceAtLeast(1)
+        entries.forEachIndexed { idx, entry ->
+            val (name, ver) = splitEntry(entry)
+            onLog("[${idx + 1}/${entries.size}] Resolving $name …")
+            val apk = fetchModule(context, name, ver, idx, delivered[entry], { onLog("    $it") }) { frac ->
+                onPercent((((idx + frac) / total) * 100).toInt())
+            }
+            when {
+                apk == null -> {
+                    Log.w(TAG, "No source found for $entry")
+                    onLog("    ✗ No source for $name (sign in or set a source URL)")
+                }
+                !isValidApk(apk) -> {
+                    onLog("    ✗ $name APK invalid, deleted")
+                    apk.delete()
+                }
+                else -> {
+                    apk.setWritable(false, false)
+                    apk.setExecutable(false, false)
+                    apk.parentFile?.setReadable(true, false)
+                    apk.parentFile?.setExecutable(true, false)
+                    apk.setReadable(true, false)
+                    out.add(ResolvedApk(name, ver, apk))
+                    onLog("    ✓ ${apk.name} (${apk.length()} bytes)")
+                }
+            }
+            onPercent(((idx + 1).toFloat() / total * 100).toInt())
+        }
+        return out
     }
 
     private fun fetchDeliveredFiles(
@@ -129,7 +183,7 @@ object ModuleInstaller {
         onProgress: (String) -> Unit
     ): Map<String, DeliveredFile> {
         if (!AccountStore.isLoggedIn(context)) {
-            onProgress("未登录 Google 账号 → 跳过在线 moduleDelivery，使用本地来源")
+            onProgress("Not signed in to Google → skipping online moduleDelivery, using local sources")
             return emptyMap()
         }
         return try {
@@ -139,8 +193,8 @@ object ModuleInstaller {
                 val ver = if (DEBUG_REQUEST_VERSION_ZERO) "0" else realVer
                 RequestedModule(name, ver)
             }
-            onProgress("正在向 Google moduleDelivery 请求 ${requested.size} 个模块的下载地址" +
-                if (DEBUG_REQUEST_VERSION_ZERO) "（调试：moduleVersionCode=0）" else "")
+            onProgress("Requesting download URLs from Google moduleDelivery for ${requested.size} module(s)" +
+                if (DEBUG_REQUEST_VERSION_ZERO) " (debug: moduleVersionCode=0)" else "")
             val result = runBlocking {
                 PlayModuleManager(context).playModuleFlow(
 
@@ -149,15 +203,15 @@ object ModuleInstaller {
             }
             when (result.status) {
                 DeliveryStatus.SIGN_IN_REQUIRED -> {
-                    onProgress("✗ moduleDelivery 需要登录/授权失败")
+                    onProgress("✗ moduleDelivery requires sign-in / authorization failed")
                     emptyMap()
                 }
                 DeliveryStatus.ERROR -> {
-                    onProgress("✗ moduleDelivery 请求失败，使用本地来源")
+                    onProgress("✗ moduleDelivery request failed, using local sources")
                     emptyMap()
                 }
                 DeliveryStatus.SUCCESS -> {
-                    onProgress("✓ moduleDelivery 返回 ${result.files.size} 个文件")
+                    onProgress("✓ moduleDelivery returned ${result.files.size} file(s)")
 
                     entries.mapNotNull { entry ->
                         val moduleName = entry.substringBefore(":")
@@ -172,7 +226,7 @@ object ModuleInstaller {
             }
         } catch (e: Exception) {
             Log.w(TAG, "moduleDelivery failed", e)
-            onProgress("✗ moduleDelivery 异常：${e.message}")
+            onProgress("✗ moduleDelivery exception: ${e.message}")
             emptyMap()
         }
     }
@@ -183,31 +237,38 @@ object ModuleInstaller {
         ver: String,
         index: Int,
         delivered: DeliveredFile?,
-        onProgress: (String) -> Unit
+        onProgress: (String) -> Unit,
+        onFrac: (Float) -> Unit = {}
     ): File? {
         val apkFile = targetApk(context, name, ver, index)
         apkFile.parentFile?.mkdirs()
         if (apkFile.exists() && apkFile.length() > 0) {
-            onProgress("已在本地磁盘")
+            onProgress("Already on disk")
             return apkFile
         }
 
+        val existing = findExistingApk(context, name, ver)
+        if (existing != null) {
+            onProgress("Reusing downloaded: ${existing.absolutePath}")
+            return existing
+        }
+
         if (delivered?.downloadUrl != null) {
-            onProgress("从 Google moduleDelivery 下载 …")
-            if (httpDownload(delivered.downloadUrl!!, apkFile, onProgress)) {
+            onProgress("Downloading from Google moduleDelivery …")
+            if (httpDownload(delivered.downloadUrl!!, apkFile, onProgress) { read, total -> onFrac(read.toFloat() / total) }) {
                 val expected = decodeBase64UrlToHex(delivered.sha256)
                 val actual = sha256Hex(apkFile)
                 if (expected == null || expected.equals(actual, ignoreCase = true)) {
-                    onProgress("✓ moduleDelivery 下载完成${if (expected != null) "（sha256 校验通过）" else ""}")
+                    onProgress("✓ moduleDelivery download complete${if (expected != null) " (sha256 verified)" else ""}")
                     return apkFile
                 }
-                onProgress("✗ sha256 不匹配（期望 $expected，实际 $actual），已丢弃")
+                onProgress("✗ sha256 mismatch (expected $expected, actual $actual), discarded")
                 apkFile.delete()
             } else {
-                onProgress("moduleDelivery 下载失败")
+                onProgress("moduleDelivery download failed")
             }
         } else {
-            onProgress("moduleDelivery 未提供 $name 的下载地址")
+            onProgress("moduleDelivery did not provide a download URL for $name")
         }
 
         val baseUrl = getBaseUrl(context)
@@ -221,7 +282,12 @@ object ModuleInstaller {
         return null
     }
 
-    private fun httpDownload(url: String, dest: File, onProgress: (String) -> Unit): Boolean {
+    private fun httpDownload(
+        url: String,
+        dest: File,
+        onProgress: (String) -> Unit,
+        onBytes: (Long, Long) -> Unit = { _, _ -> }
+    ): Boolean {
         return try {
             onProgress("GET $url")
             val conn = URL(url).openConnection() as HttpURLConnection
@@ -233,7 +299,20 @@ object ModuleInstaller {
                 conn.disconnect()
                 return false
             }
-            conn.inputStream.use { copyTo(it, dest) }
+            val total = conn.contentLengthLong
+            conn.inputStream.use { input ->
+                dest.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var read = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        read += n
+                        if (total > 0) onBytes(read, total)
+                    }
+                }
+            }
             conn.disconnect()
             dest.length() > 0
         } catch (e: Exception) {
@@ -281,6 +360,14 @@ object ModuleInstaller {
 
     private fun targetApk(context: Context, name: String, ver: String, index: Int): File =
         File(getStorageRoot(context), "$ROUTE/m/${"%08x".format(index + 1)}/dl-${name}_$ver.apk")
+
+    private fun findExistingApk(context: Context, name: String, ver: String): File? {
+        val root = File(getStorageRoot(context), "$ROUTE/m")
+        val fileName = "dl-${name}_$ver.apk"
+        return root.listFiles()?.asSequence()
+            ?.mapNotNull { dir -> File(dir, fileName).takeIf { it.isFile && it.length() > 0 } }
+            ?.firstOrNull()
+    }
 
     private fun getStorageRoot(context: Context): File =
         context.createDeviceProtectedStorageContext().dataDir

@@ -1,3 +1,5 @@
+syntax = "proto3";
+
 option java_package = "org.chimera.gms.checkin";
 
 message CheckinRequest {
@@ -8,10 +10,10 @@ message CheckinRequest {
 
     optional string digest = 3;
 
-    required Checkin checkin = 4;
+    optional Checkin checkin = 4;
     message Checkin {
 
-        required Build buildData = 1;
+        optional Build buildData = 1;
         message Build {
 
             optional string fingerprint = 1;
@@ -54,7 +56,7 @@ message CheckinRequest {
 
         repeated Statistic stat = 4;
         message Statistic {
-            required string tag = 1;
+            optional string tag = 1;
             optional int32 count = 2;
             optional float sum = 3;
         }
@@ -100,7 +102,7 @@ message CheckinRequest {
 
     repeated string macAddressType = 19;
 
-    required int32 fragment = 20;
+    optional int32 fragment = 20;
 
     optional string userName = 21;
 

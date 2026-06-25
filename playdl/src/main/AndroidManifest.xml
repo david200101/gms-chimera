@@ -8,7 +8,7 @@
         <activity
             android:name="org.chimera.gms.auth.login.LoginActivity"
             android:exported="false"
-            android:label="Google 登录"
+            android:label="Google Sign-in"
             android:theme="@android:style/Theme.Material.Light" />
     </application>
 

@@ -1,4 +1,4 @@
-syntax = "proto2";
+syntax = "proto3";
 package com.google.android.chimera.config;
 import "chimera_manifest.proto";
 

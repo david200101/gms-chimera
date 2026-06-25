@@ -17,6 +17,8 @@ object DynamicModuleRegistry {
         val implClassName: String? = null,
 
         val dependencies: List<String> = emptyList(),
+
+        val launchActivity: String? = null,
     )
 
     private const val TFLITE_DEP = "TfliteDynamiteDynamite.integ:260580502100400"
@@ -29,7 +31,8 @@ object DynamicModuleRegistry {
             moduleName = "MlkitDocscanUi.optional",
             features = listOf("mlkit.docscan.ui"),
             implClassName = "com.google.android.gms.chimera.modules.mlkit.docscan.ui.AppContextProvider",
-            dependencies = listOf("MlkitDocscan.optional:261434100400", TFLITE_DEP)
+            dependencies = listOf("MlkitDocscan.optional:261434100400", TFLITE_DEP),
+            launchActivity = "com.google.android.gms.mlkit.docscan.ui.DocumentScanningActivity"
         ),
         DynamicModule(
             moduleId = "com.google.android.gms.mlkit_docscan_crop",
@@ -51,7 +54,8 @@ object DynamicModuleRegistry {
             moduleName = "MlkitBarcodeUi.optional",
             features = listOf("mlkit.barcode.ui"),
             implClassName = "com.google.android.gms.chimera.modules.mlkit.barcode.ui.AppContextProvider",
-            dependencies = listOf("VisionBarcode.optional:261434100400", TFLITE_DEP)
+            dependencies = listOf("VisionBarcode.optional:261434100400", TFLITE_DEP),
+            launchActivity = "com.google.android.gms.mlkit.barcode.ui.BarcodeScanningActivityProxy"
         ),
         DynamicModule(
             moduleId = "com.google.android.gms.mlkit.langid",
@@ -280,6 +284,12 @@ object DynamicModuleRegistry {
                 "dck_wear_os_support"
             ),
         ),
+    )
+
+    data class GmsVersion(val name: String, val versionCode: Int)
+
+    val gmsVersions = listOf(
+        GmsVersion("26.14.34", 261434035),
     )
 
     private val byModuleId = modules.associateBy { it.moduleId }

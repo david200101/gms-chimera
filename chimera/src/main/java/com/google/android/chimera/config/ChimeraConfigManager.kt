@@ -61,7 +61,7 @@ object ChimeraConfigManager {
                     ChimeraManifestStore()
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "读取 ChimeraManifestStore 失败: ${e.message}", e)
+                Log.e(TAG, "Failed to read ChimeraManifestStore: ${e.message}", e)
                 ChimeraManifestStore()
             }
 
@@ -83,7 +83,7 @@ object ChimeraConfigManager {
                 if (autoSave) saveToFile(newConfig)
                 newConfig
             } catch (e: Exception) {
-                Log.e(TAG, "更新 ChimeraManifestStore 失败: ${e.message}", e)
+                Log.e(TAG, "Failed to update ChimeraManifestStore: ${e.message}", e)
                 oldConfig
             }
         }
@@ -96,10 +96,10 @@ object ChimeraConfigManager {
                 tmpFile.outputStream().use { ChimeraManifestStore.ADAPTER.encode(it, config) }
             }
             if (!tmpFile.renameTo(file)) {
-                throw IOException("无法覆盖原配置文件: ${file.path}")
+                throw IOException("Cannot overwrite config file: ${file.path}")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "保存 ChimeraManifestStore 失败: ${e.message}", e)
+            Log.e(TAG, "Failed to save ChimeraManifestStore: ${e.message}", e)
         } finally {
             tmpFile.delete()
         }
@@ -125,7 +125,7 @@ object ChimeraConfigManager {
         try {
             return deviceProtectedContext.getDir("chimera", Context.MODE_PRIVATE).canonicalFile
         } catch (e: IOException) {
-            Log.w(TAG, "获取 chimera 目录失败，使用 filesDir: ${e.message}")
+            Log.w(TAG, "Failed to get chimera dir, using filesDir: ${e.message}")
             return deviceProtectedContext.filesDir
         } finally {
             StrictMode.setThreadPolicy(oldPolicy)
@@ -219,7 +219,7 @@ object ChimeraConfigManager {
 
             for (moduleInfo in moduleInfos) {
                 val manifest: ChimeraModuleManifest = try {
-                    val zipPath = moduleInfo.source.toUri().path ?: throw IllegalArgumentException("路径为空")
+                    val zipPath = moduleInfo.source.toUri().path ?: throw IllegalArgumentException("path is empty")
                     ZipFile(zipPath).use { zip ->
                         val entry = zip.getEntry("assets/ChimeraManifest.pb") ?: return@use null
                         zip.getInputStream(entry).use { input ->
@@ -235,7 +235,7 @@ object ChimeraConfigManager {
                         }
                     } ?: ChimeraModuleManifest()
                 } catch (e: Exception) {
-                    Log.w(TAG, "读取 Chimera 模块失败: ${moduleInfo.source}: ${e.message}")
+                    Log.w(TAG, "Failed to read Chimera module: ${moduleInfo.source}: ${e.message}")
                     ChimeraModuleManifest()
                 }
 
@@ -244,7 +244,7 @@ object ChimeraConfigManager {
                     .map { it.index }
 
                 if (indices.isNotEmpty()) {
-                    Log.w(TAG, "检测到重复模块 moduleName=${moduleInfo.module_name}，将覆盖已有对象，共 ${indices.size} 个重复")
+                    Log.w(TAG, "Duplicate module moduleName=${moduleInfo.module_name}, overwriting existing, ${indices.size} duplicate(s)")
                 }
 
                 val resolvedPath = moduleInfo.source.toUri().path ?: ""

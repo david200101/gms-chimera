@@ -27,8 +27,8 @@ class LauncherActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
-        logLine("就绪。HostApplication 已初始化 AppContext。")
-        logLine("启动时已扫描默认的 GMS chimera 模块目录。")
+        logLine("Ready. HostApplication initialized AppContext.")
+        logLine("Scanned the default GMS chimera module directory on startup.")
         refreshLoginStatus()
     }
 
@@ -42,10 +42,10 @@ class LauncherActivity : Activity() {
         if (requestCode == REQUEST_LOGIN) {
             refreshLoginStatus()
             if (resultCode == RESULT_OK) {
-                logLine("✓ Google 登录成功：${AccountStore.getEmail(this)}")
+                logLine("✓ Google sign-in succeeded: ${AccountStore.getEmail(this)}")
                 logLine("  androidId=${DeviceStore.androidIdOf(this)}")
             } else {
-                logLine("✗ 登录已取消或失败")
+                logLine("✗ Sign-in cancelled or failed")
             }
         }
     }
@@ -54,8 +54,8 @@ class LauncherActivity : Activity() {
         val email = AccountStore.getEmail(this)
         val androidId = DeviceStore.androidIdOf(this)
         loginStatus.text = if (!email.isNullOrEmpty())
-            "已登录：$email（androidId=${if (androidId != 0L) java.lang.Long.toHexString(androidId) else "未注册"}）"
-        else "未登录 Google 账号（在线下载真实模块需要登录）"
+            "Signed in: $email (androidId=${if (androidId != 0L) java.lang.Long.toHexString(androidId) else "not registered"})"
+        else "Not signed in to Google (sign-in required to download real modules online)"
     }
 
     private fun buildUi(): ViewGroup {
@@ -68,7 +68,7 @@ class LauncherActivity : Activity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "gms-MLkit Chimera 宿主"
+            text = "gms-MLkit Chimera Host"
             textSize = 20f
             setPadding(0, 0, 0, pad)
         })
@@ -79,25 +79,32 @@ class LauncherActivity : Activity() {
         root.addView(loginStatus)
 
         root.addView(Button(this).apply {
-            text = "登录 Google 账号"
+            text = "Sign in with Google"
             setOnClickListener {
-                logLine("→ 打开 Google 登录 …")
+                logLine("→ Opening Google sign-in …")
                 startActivityForResult(Intent(this@LauncherActivity, LoginActivity::class.java), REQUEST_LOGIN)
             }
         })
 
         root.addView(Button(this).apply {
-            text = "退出登录"
+            text = "Sign out"
             setOnClickListener {
                 AccountStore.clear(this@LauncherActivity)
                 refreshLoginStatus()
-                logLine("已退出登录")
+                logLine("Signed out")
             }
         })
 
         root.addView(Button(this).apply {
-            text = "一键加载并运行（文档扫描模块）"
+            text = "Load & run (Document Scanning module)"
             setOnClickListener { loadAndRun() }
+        })
+
+        root.addView(Button(this).apply {
+            text = "GMS dynamic module manager (download / export)"
+            setOnClickListener {
+                startActivity(Intent(this@LauncherActivity, ModuleManagerActivity::class.java))
+            }
         })
 
         log = TextView(this)
@@ -118,22 +125,23 @@ class LauncherActivity : Activity() {
     }
 
     private fun loadAndRun() {
-        logLine("一键加载并运行 …")
+        logLine("Load & run …")
         Thread {
             val result = ModuleInstaller.installForFeatures(
-                applicationContext, listOf("mlkit.docscan.ui")
-            ) { line -> runOnUiThread { logLine(line) } }
+                applicationContext, listOf("mlkit.docscan.ui"),
+                onProgress = { line -> runOnUiThread { logLine(line) } }
+            )
             runOnUiThread {
                 if (result.success) {
-                    logLine("✓ 模块已就绪，正在启动 …")
+                    logLine("✓ Module ready, launching …")
                     try {
                         startActivity(Intent().setClassName(this, proxyClassName))
                     } catch (e: Exception) {
-                        logLine("✗ 启动失败：$e")
+                        logLine("✗ Launch failed: $e")
                         Log.w(TAG, "loadAndRun start failed", e)
                     }
                 } else {
-                    logLine("✗ 模块未就绪：缺少=${result.missing}")
+                    logLine("✗ Module not ready: missing=${result.missing}")
                 }
             }
         }.start()

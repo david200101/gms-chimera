@@ -1,3 +1,5 @@
+syntax = "proto3";
+
 option java_package = "com.google.android.finsky";
 option java_multiple_files = true;
 

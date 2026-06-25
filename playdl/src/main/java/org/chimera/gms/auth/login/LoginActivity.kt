@@ -102,11 +102,11 @@ class LoginActivity : Activity() {
         if (finished) return
         val cookies = CookieManager.getInstance().getCookie(
             if (programmaticAuth) PROGRAMMATIC_AUTH_URL else EMBEDDED_SETUP_URL
-        ) ?: return showError("未获取到登录 Cookie")
+        ) ?: return showError("Failed to obtain sign-in cookie")
         val oauthToken = cookies.split(";")
             .firstOrNull { it.trim().startsWith("$COOKIE_OAUTH_TOKEN=") }
             ?.substringAfter("=")
-        if (oauthToken.isNullOrEmpty()) return showError("未找到 oauth_token")
+        if (oauthToken.isNullOrEmpty()) return showError("oauth_token not found")
         retrieveMasterToken(oauthToken)
     }
 
@@ -128,7 +128,7 @@ class LoginActivity : Activity() {
                 val email = response.email
                 val masterToken = response.token
                 if (email.isNullOrEmpty() || masterToken.isNullOrEmpty()) {
-                    runOnUiThread { showError("登录失败：服务器未返回主令牌") }
+                    runOnUiThread { showError("Sign-in failed: server did not return a master token") }
                     finished = false
                     return@Thread
                 }
@@ -145,7 +145,7 @@ class LoginActivity : Activity() {
                 runOnUiThread { finish() }
             } catch (e: Exception) {
                 Log.w(TAG, "retrieveMasterToken failed", e)
-                runOnUiThread { showError("登录失败：$e") }
+                runOnUiThread { showError("Sign-in failed: $e") }
                 finished = false
             }
         }.start()

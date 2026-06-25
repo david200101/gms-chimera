@@ -20,9 +20,9 @@ class ModuleDownloadActivity : Activity() {
         setContentView(buildUi())
 
         val features = readRequestedFeatures()
-        append("请求的功能：$features")
+        append("Requested features: $features")
         if (features.isEmpty()) {
-            append("无需处理，返回。")
+            append("Nothing to do, returning.")
             setResult(RESULT_CANCELED)
             finish()
             return
@@ -30,9 +30,9 @@ class ModuleDownloadActivity : Activity() {
 
         Thread {
             val result = try {
-                ModuleInstaller.installForFeatures(applicationContext, features) { line ->
+                ModuleInstaller.installForFeatures(applicationContext, features, onProgress = { line ->
                     runOnUiThread { append(line) }
-                }
+                })
             } catch (e: Exception) {
                 Log.e(TAG, "install failed", e)
                 runOnUiThread { append("✗ install error: $e") }
@@ -40,11 +40,11 @@ class ModuleDownloadActivity : Activity() {
             }
             runOnUiThread {
                 if (result.success) {
-                    append("✓ 完成。返回代理以加载模块 …")
+                    append("✓ Done. Returning to proxy to load the module …")
                     setResult(RESULT_OK)
                 } else {
-                    append("✗ 未完成。已安装=${result.installed} 缺少=${result.missing}")
-                    append("请提供模块 APK（见 README）后重试。")
+                    append("✗ Incomplete. installed=${result.installed} missing=${result.missing}")
+                    append("Provide the module APK (see README) and retry.")
                     setResult(RESULT_CANCELED)
                 }
                 finish()
@@ -72,7 +72,7 @@ class ModuleDownloadActivity : Activity() {
             setPadding(pad, pad, pad, pad)
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        root.addView(TextView(this).apply { text = "正在下载模块…" })
+        root.addView(TextView(this).apply { text = "Downloading modules…" })
         root.addView(ProgressBar(this))
         status = TextView(this)
         root.addView(status)

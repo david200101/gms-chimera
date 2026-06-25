@@ -1,0 +1,371 @@
+package org.chimera.mlkit.host
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import com.google.android.chimera.config.registry.DynamicModuleRegistry
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ModuleManagerActivity : Activity() {
+
+    private val TAG = "ModuleManager"
+    private val REQUEST_EXPORT = 3001
+
+    private val selectedForExport = linkedSetOf<String>()
+    private var selectedVersion = DynamicModuleRegistry.gmsVersions.first()
+    private lateinit var exportStatus: TextView
+    private lateinit var exportProgress: ProgressBar
+    private var pendingExport: List<String> = emptyList()
+    private val rowRefreshers = mutableListOf<() -> Unit>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(buildUi())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rowRefreshers.forEach { it() }
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun buildUi(): ViewGroup {
+        val pad = dp(16)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            isFocusableInTouchMode = true
+        }
+
+        root.addView(TextView(this).apply {
+            text = "GMS Dynamic Module Manager"
+            textSize = 20f
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@ModuleManagerActivity).apply { text = "GMS version: " })
+            addView(Spinner(this@ModuleManagerActivity).apply {
+                adapter = ArrayAdapter(
+                    this@ModuleManagerActivity,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    DynamicModuleRegistry.gmsVersions.map { "${it.name} (${it.versionCode})" }
+                )
+                setSelection(0)
+                onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                        selectedVersion = DynamicModuleRegistry.gmsVersions[pos]
+                    }
+                    override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+                }
+            })
+        })
+
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+            addView(Button(this@ModuleManagerActivity).apply {
+                text = "Export selected as .mods"
+                setOnClickListener { startExport() }
+            })
+        })
+
+        exportStatus = TextView(this).apply { setPadding(0, dp(4), 0, dp(4)) }
+        root.addView(exportStatus)
+        exportProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        root.addView(exportProgress)
+
+        root.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+            setBackgroundColor(0x33000000)
+        })
+
+        for (module in DynamicModuleRegistry.modules) {
+            root.addView(buildFeatureRow(module))
+        }
+
+        return ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val top = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                    insets.getInsets(WindowInsets.Type.systemBars()).top
+                else @Suppress("DEPRECATION") insets.systemWindowInsetTop
+                v.setPadding(0, top, 0, 0)
+                insets
+            }
+        }
+    }
+
+    private fun buildFeatureRow(module: DynamicModuleRegistry.DynamicModule): View {
+        val feature = module.features.first()
+        val pad = dp(12)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, pad, 0, pad)
+        }
+
+        val depsView = TextView(this).apply {
+            textSize = 12f
+            setPadding(dp(28), dp(4), 0, dp(4))
+            visibility = View.GONE
+        }
+        val progress = ProgressBar(this@ModuleManagerActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        val status = TextView(this).apply {
+            textSize = 12f
+            setPadding(dp(28), 0, 0, 0)
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(CheckBox(this).apply {
+            setOnCheckedChangeListener { _, checked ->
+                if (checked) selectedForExport.add(feature) else selectedForExport.remove(feature)
+                updateExportHint()
+            }
+        })
+        header.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@ModuleManagerActivity).apply {
+                text = feature
+                textSize = 15f
+            })
+            addView(TextView(this@ModuleManagerActivity).apply {
+                val deps = DynamicModuleRegistry.getRawModulesForFeature(feature).size
+                text = "${module.moduleName}  ·  $deps APK(s)"
+                textSize = 12f
+            })
+        })
+        val expandBtn = Button(this).apply { text = "Expand" }
+        expandBtn.setOnClickListener {
+            if (depsView.visibility == View.GONE) {
+                depsView.text = buildDepsText(feature)
+                depsView.visibility = View.VISIBLE
+                expandBtn.text = "Collapse"
+            } else {
+                depsView.visibility = View.GONE
+                expandBtn.text = "Expand"
+            }
+        }
+        header.addView(expandBtn)
+        card.addView(header)
+        card.addView(depsView)
+        card.addView(progress)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(28), dp(4), 0, 0)
+        }
+        val downloadBtn = Button(this).apply { text = "Download" }
+        val runBtn = Button(this).apply { text = "Load & run" }
+        val refresh = {
+            if (ModuleInstaller.isFeatureDownloaded(applicationContext, feature)) {
+                downloadBtn.text = "Re-download"
+                status.text = "✓ Downloaded"
+            } else {
+                downloadBtn.text = "Download"
+                status.text = ""
+            }
+        }
+        downloadBtn.setOnClickListener {
+            runFeature(feature, progress, status, downloadBtn, runBtn, launch = false)
+        }
+        runBtn.setOnClickListener {
+            runFeature(feature, progress, status, downloadBtn, runBtn, launch = true)
+        }
+        actions.addView(downloadBtn)
+        actions.addView(runBtn)
+        card.addView(actions)
+        card.addView(status)
+        refresh()
+        rowRefreshers.add(refresh)
+
+        card.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+            setBackgroundColor(0x22000000)
+        })
+        return card
+    }
+
+    private fun buildDepsText(feature: String): String {
+        val entries = DynamicModuleRegistry.getRawModulesForFeature(feature)
+        val sb = StringBuilder("Dependency modules (APK):\n")
+        for (entry in entries) {
+            val name = entry.substringBefore(":")
+            val ver = entry.substringAfter(":", "0")
+            val moduleId = DynamicModuleRegistry.getByModuleName(name)?.moduleId ?: "?"
+            sb.append("• ").append(name).append("\n   ")
+                .append(moduleId).append("\n   dl-").append(name).append("_").append(ver).append(".apk\n")
+        }
+        return sb.toString().trimEnd()
+    }
+
+    private fun runFeature(
+        feature: String,
+        progress: ProgressBar,
+        status: TextView,
+        downloadBtn: Button,
+        runBtn: Button,
+        launch: Boolean
+    ) {
+        progress.progress = 0
+        progress.visibility = View.VISIBLE
+        downloadBtn.isEnabled = false
+        runBtn.isEnabled = false
+        Thread {
+            val result = ModuleInstaller.installForFeatures(
+                applicationContext, listOf(feature),
+                onProgress = { line -> runOnUiThread { status.text = line } },
+                onPercent = { p -> runOnUiThread { progress.progress = p } }
+            )
+            runOnUiThread {
+                progress.progress = 100
+                downloadBtn.isEnabled = true
+                runBtn.isEnabled = true
+                if (!result.success) {
+                    status.text = "✗ Missing: ${result.missing}"
+                    return@runOnUiThread
+                }
+                downloadBtn.text = "Re-download"
+                if (!launch) {
+                    status.text = "✓ Downloaded and registered"
+                    return@runOnUiThread
+                }
+                val launchClass = DynamicModuleRegistry.getByFeature(feature)?.launchActivity
+                if (launchClass != null) {
+                    try {
+                        startActivity(Intent().setClassName(this, launchClass))
+                        status.text = "✓ Launched"
+                    } catch (e: Exception) {
+                        status.text = "✗ Launch failed: $e"
+                        Log.w(TAG, "launch failed", e)
+                    }
+                } else {
+                    status.text = "✓ Loaded and registered (this feature has no standalone UI)"
+                }
+            }
+        }.start()
+    }
+
+    private fun updateExportHint() {
+        exportStatus.text = "${selectedForExport.size} feature(s) selected for export"
+    }
+
+    private fun startExport() {
+        if (selectedForExport.isEmpty()) {
+            Toast.makeText(this, "Please select feature(s) to export first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingExport = selectedForExport.toList()
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, "modules-${selectedVersion.name}.mods")
+        }
+        startActivityForResult(intent, REQUEST_EXPORT)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_EXPORT || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val features = pendingExport
+        exportProgress.progress = 0
+        exportProgress.visibility = View.VISIBLE
+        exportStatus.text = "Preparing export …"
+        Thread {
+            try {
+                val exports = ModuleInstaller.resolveForExport(
+                    applicationContext, features,
+                    onProgress = { line -> runOnUiThread { exportStatus.text = line } },
+                    onPercent = { p -> runOnUiThread { exportProgress.progress = p } }
+                )
+                val totalApks = exports.sumOf { it.apks.size }
+                if (totalApks == 0) {
+                    runOnUiThread {
+                        exportProgress.visibility = View.GONE
+                        exportStatus.text = "✗ No APKs to export (sign in and download first)"
+                    }
+                    return@Thread
+                }
+                writeMods(uri, exports)
+                runOnUiThread {
+                    exportProgress.progress = 100
+                    exportStatus.text = "✓ Exported ${exports.size} feature(s) / $totalApks APK(s)"
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "export failed", e)
+                runOnUiThread {
+                    exportProgress.visibility = View.GONE
+                    exportStatus.text = "✗ Export failed: $e"
+                }
+            }
+        }.start()
+    }
+
+    private fun writeMods(uri: android.net.Uri, exports: List<ModuleInstaller.FeatureExport>) {
+        contentResolver.openOutputStream(uri)?.use { os ->
+            ZipOutputStream(os).use { zip ->
+                val written = hashSetOf<String>()
+                val featuresJson = JSONArray()
+                for (fe in exports) {
+                    val apkNames = JSONArray()
+                    for (apk in fe.apks) {
+                        val entryName = "apks/${apk.moduleName}_${apk.version}.apk"
+                        apkNames.put(entryName)
+                        if (written.add(entryName)) {
+                            zip.putNextEntry(ZipEntry(entryName))
+                            apk.file.inputStream().use { it.copyTo(zip, 64 * 1024) }
+                            zip.closeEntry()
+                        }
+                    }
+                    featuresJson.put(JSONObject().apply {
+                        put("feature", fe.feature)
+                        put("moduleId", fe.moduleId)
+                        put("moduleName", fe.moduleName)
+                        put("apks", apkNames)
+                    })
+                }
+                val root = JSONObject().apply {
+                    put("format", "mods/1")
+                    put("gmsVersion", selectedVersion.name)
+                    put("gmsVersionCode", selectedVersion.versionCode)
+                    put("features", featuresJson)
+                }
+                zip.putNextEntry(ZipEntry("mapping.json"))
+                zip.write(root.toString(2).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        } ?: throw IllegalStateException("Cannot open output stream")
+    }
+}
