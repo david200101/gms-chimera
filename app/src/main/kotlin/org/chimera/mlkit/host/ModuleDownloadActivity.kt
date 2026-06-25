@@ -31,11 +31,11 @@ class ModuleDownloadActivity : Activity() {
         Thread {
             val result = try {
                 ModuleInstaller.installForFeatures(applicationContext, features, onProgress = { line ->
-                    runOnUiThread { append(line) }
+                    postIfAlive { append(line) }
                 })
             } catch (e: Exception) {
                 Log.e(TAG, "install failed", e)
-                runOnUiThread { append("✗ install error: $e") }
+                postIfAlive { append("✗ install error: $e") }
                 ModuleInstaller.Result(emptyList(), features)
             }
             runOnUiThread {

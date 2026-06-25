@@ -24,6 +24,7 @@ Thumbs.db
 # Signing keys — never commit
 *.jks
 *.keystore
+keystore.properties
 
 # Kotlin
 .kotlin/

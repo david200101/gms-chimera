@@ -8,10 +8,9 @@ import android.util.Log
 import com.google.android.gms.chimera.ModuleInfo
 import com.google.android.gms.common.app.AppContext
 import org.chimera.common.Constants
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.zip.ZipFile
 import kotlin.concurrent.read
@@ -80,7 +79,8 @@ object ChimeraConfigManager {
             return try {
                 val newConfig = transform(oldConfig)
                 currentConfig = newConfig
-                if (autoSave) saveToFile(newConfig)
+
+                if (autoSave && newConfig !== oldConfig) saveToFile(newConfig)
                 newConfig
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to update ChimeraManifestStore: ${e.message}", e)
@@ -223,12 +223,11 @@ object ChimeraConfigManager {
                     ZipFile(zipPath).use { zip ->
                         val entry = zip.getEntry("assets/ChimeraManifest.pb") ?: return@use null
                         zip.getInputStream(entry).use { input ->
-                            val header = ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN)
-                            input.read(header.array())
-                            val size = header.int
 
+                            val din = DataInputStream(input)
+                            val size = din.readInt()
                             val bytes = ByteArray(size)
-                            input.read(bytes)
+                            din.readFully(bytes)
 
                             val manifest = ChimeraManifest.ADAPTER.decode(bytes)
                             manifest.chimeraModuleManifests.firstOrNull() ?: ChimeraModuleManifest()

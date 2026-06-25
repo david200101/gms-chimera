@@ -1,61 +1,29 @@
 package org.chimera.mlkit.host
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.os.Build
+import android.content.pm.PackageManager
 import android.os.Bundle
-import android.view.WindowInsets
 import android.util.Log
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import org.chimera.gms.auth.AccountStore
-import org.chimera.gms.auth.login.LoginActivity
-import org.chimera.gms.checkin.DeviceStore
 
 class LauncherActivity : Activity() {
 
     private val TAG = "LauncherActivity"
-    private val REQUEST_LOGIN = 2001
+    private val REQUEST_CAMERA = 4001
     private lateinit var log: TextView
-    private lateinit var loginStatus: TextView
 
     private val proxyClassName = "com.google.android.gms.mlkit.docscan.ui.DocumentScanningActivity"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
-        logLine("Ready. HostApplication initialized AppContext.")
-        logLine("Scanned the default GMS chimera module directory on startup.")
-        refreshLoginStatus()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::loginStatus.isInitialized) refreshLoginStatus()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_LOGIN) {
-            refreshLoginStatus()
-            if (resultCode == RESULT_OK) {
-                logLine("✓ Google sign-in succeeded: ${AccountStore.getEmail(this)}")
-                logLine("  androidId=${DeviceStore.androidIdOf(this)}")
-            } else {
-                logLine("✗ Sign-in cancelled or failed")
-            }
-        }
-    }
-
-    private fun refreshLoginStatus() {
-        val email = AccountStore.getEmail(this)
-        val androidId = DeviceStore.androidIdOf(this)
-        loginStatus.text = if (!email.isNullOrEmpty())
-            "Signed in: $email (androidId=${if (androidId != 0L) java.lang.Long.toHexString(androidId) else "not registered"})"
-        else "Not signed in to Google (sign-in required to download real modules online)"
+        logLine("Ready. Modules are sourced by copying from the installed GMS.")
     }
 
     private fun buildUi(): ViewGroup {
@@ -73,35 +41,13 @@ class LauncherActivity : Activity() {
             setPadding(0, 0, 0, pad)
         })
 
-        loginStatus = TextView(this).apply {
-            setPadding(0, 0, 0, pad / 2)
-        }
-        root.addView(loginStatus)
-
-        root.addView(Button(this).apply {
-            text = "Sign in with Google"
-            setOnClickListener {
-                logLine("→ Opening Google sign-in …")
-                startActivityForResult(Intent(this@LauncherActivity, LoginActivity::class.java), REQUEST_LOGIN)
-            }
-        })
-
-        root.addView(Button(this).apply {
-            text = "Sign out"
-            setOnClickListener {
-                AccountStore.clear(this@LauncherActivity)
-                refreshLoginStatus()
-                logLine("Signed out")
-            }
-        })
-
         root.addView(Button(this).apply {
             text = "Load & run (Document Scanning module)"
             setOnClickListener { loadAndRun() }
         })
 
         root.addView(Button(this).apply {
-            text = "GMS dynamic module manager (download / export)"
+            text = "GMS dynamic module manager (copy / export)"
             setOnClickListener {
                 startActivity(Intent(this@LauncherActivity, ModuleManagerActivity::class.java))
             }
@@ -113,25 +59,24 @@ class LauncherActivity : Activity() {
         return ScrollView(this).apply {
             isFillViewport = true
             addView(root)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val top = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-                    insets.getInsets(WindowInsets.Type.systemBars()).top
-                else @Suppress("DEPRECATION") insets.systemWindowInsetTop
-                v.setPadding(0, top, 0, 0)
-                insets
-            }
+            applyTopSystemBarInset()
             post { root.requestFocus(); scrollTo(0, 0) }
         }
     }
 
     private fun loadAndRun() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            logLine("Requesting camera permission …")
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            return
+        }
         logLine("Load & run …")
         Thread {
             val result = ModuleInstaller.installForFeatures(
                 applicationContext, listOf("mlkit.docscan.ui"),
-                onProgress = { line -> runOnUiThread { logLine(line) } }
+                onProgress = { line -> postIfAlive { logLine(line) } }
             )
-            runOnUiThread {
+            postIfAlive {
                 if (result.success) {
                     logLine("✓ Module ready, launching …")
                     try {
@@ -147,10 +92,24 @@ class LauncherActivity : Activity() {
         }.start()
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CAMERA) return
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            logLine("✓ Camera permission granted")
+            loadAndRun()
+        } else {
+            logLine("✗ Camera permission denied — the scanner needs the camera to run")
+        }
+    }
+
     private val logBuffer = StringBuilder()
 
     private fun logLine(line: String) {
-
         logBuffer.append(line).append('\n')
         log.text = logBuffer
         Log.d(TAG, line)

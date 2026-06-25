@@ -16,6 +16,8 @@ object ChimeraModuleBootstrap {
     @Volatile
     private var initialized = false
 
+    private val DL_APK_REGEX = Regex("^dl-(.+?)_(\\d+)\\.apk$")
+
     fun ensureInitialized(context: Context) {
         if (initialized) return
         synchronized(this) {
@@ -23,11 +25,12 @@ object ChimeraModuleBootstrap {
             val oldPolicy = StrictMode.allowThreadDiskWrites()
             try {
                 doInit(context)
+
+                initialized = true
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to initialize local modules", e)
             } finally {
                 StrictMode.setThreadPolicy(oldPolicy)
-                initialized = true
             }
         }
     }
@@ -73,7 +76,7 @@ object ChimeraModuleBootstrap {
                 emptyList()
             }
             for (apk in apkFiles) {
-                val match = Regex("^dl-(.+?)_(\\d+)\\.apk$").find(apk.name)
+                val match = DL_APK_REGEX.find(apk.name)
                 if (match != null) {
                     val moduleName = match.groupValues[1]
                     localModuleNames.add(moduleName)

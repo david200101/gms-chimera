@@ -1,14 +1,14 @@
 package org.chimera.mlkit.host
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.os.Build
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -28,22 +28,36 @@ class ModuleManagerActivity : Activity() {
 
     private val TAG = "ModuleManager"
     private val REQUEST_EXPORT = 3001
+    private val REQUEST_CAMERA = 4001
+    private var pendingLaunch: (() -> Unit)? = null
 
     private val selectedForExport = linkedSetOf<String>()
     private var selectedVersion = DynamicModuleRegistry.gmsVersions.first()
     private lateinit var exportStatus: TextView
     private lateinit var exportProgress: ProgressBar
     private var pendingExport: List<String> = emptyList()
-    private val rowRefreshers = mutableListOf<() -> Unit>()
+    private val rowRefreshers = mutableListOf<Pair<String, (Boolean) -> Unit>>()
+    @Volatile private var refreshGen = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
+        refreshAllStates()
     }
 
     override fun onResume() {
         super.onResume()
-        rowRefreshers.forEach { it() }
+        refreshAllStates()
+    }
+
+    private fun refreshAllStates() {
+        val rows = rowRefreshers.toList()
+        if (rows.isEmpty()) return
+        val gen = ++refreshGen
+        Thread {
+            val downloaded = rows.map { ModuleInstaller.isFeatureDownloaded(applicationContext, it.first) }
+            postIfAlive { if (gen == refreshGen) rows.forEachIndexed { i, row -> row.second(downloaded[i]) } }
+        }.start()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -105,19 +119,14 @@ class ModuleManagerActivity : Activity() {
         })
 
         for (module in DynamicModuleRegistry.modules) {
+            if (module.features.isEmpty()) continue
             root.addView(buildFeatureRow(module))
         }
 
         return ScrollView(this).apply {
             isFillViewport = true
             addView(root)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val top = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-                    insets.getInsets(WindowInsets.Type.systemBars()).top
-                else @Suppress("DEPRECATION") insets.systemWindowInsetTop
-                v.setPadding(0, top, 0, 0)
-                insets
-            }
+            applyTopSystemBarInset()
         }
     }
 
@@ -188,8 +197,8 @@ class ModuleManagerActivity : Activity() {
         }
         val downloadBtn = Button(this).apply { text = "Download" }
         val runBtn = Button(this).apply { text = "Load & run" }
-        val refresh = {
-            if (ModuleInstaller.isFeatureDownloaded(applicationContext, feature)) {
+        val applyState: (Boolean) -> Unit = { downloaded ->
+            if (downloaded) {
                 downloadBtn.text = "Re-download"
                 status.text = "✓ Downloaded"
             } else {
@@ -207,8 +216,7 @@ class ModuleManagerActivity : Activity() {
         actions.addView(runBtn)
         card.addView(actions)
         card.addView(status)
-        refresh()
-        rowRefreshers.add(refresh)
+        rowRefreshers.add(feature to applyState)
 
         card.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
@@ -239,42 +247,44 @@ class ModuleManagerActivity : Activity() {
         launch: Boolean
     ) {
         progress.progress = 0
-        progress.visibility = View.VISIBLE
+        progress.visibility = View.GONE
         downloadBtn.isEnabled = false
         runBtn.isEnabled = false
         Thread {
+
+            val needsDownload = !ModuleInstaller.isFeatureDownloaded(applicationContext, feature)
+            if (needsDownload) postIfAlive { progress.visibility = View.VISIBLE }
             val result = ModuleInstaller.installForFeatures(
                 applicationContext, listOf(feature),
-                onProgress = { line -> runOnUiThread { status.text = line } },
-                onPercent = { p -> runOnUiThread { progress.progress = p } }
+                onProgress = { line -> postIfAlive { status.text = line } },
+                onPercent = { p -> if (needsDownload) postIfAlive { progress.progress = p } }
             )
-            runOnUiThread {
-                progress.progress = 100
+            postIfAlive {
+                if (needsDownload) progress.progress = 100
                 downloadBtn.isEnabled = true
                 runBtn.isEnabled = true
                 if (!result.success) {
                     status.text = "✗ Missing: ${result.missing}"
-                    return@runOnUiThread
+                    return@postIfAlive
                 }
-                // "Downloaded" only if EVERY module (incl. dependencies) is on disk.
-                // The primary module alone is enough to load/run, but if a
-                // dependency APK failed (e.g. network), say so — otherwise the next
-                // Load & run would re-download it and look like a bug.
+
                 val full = ModuleInstaller.isFeatureDownloaded(applicationContext, feature)
                 downloadBtn.text = if (full) "Re-download" else "Download"
                 if (!launch) {
                     status.text = if (full) "✓ Downloaded and registered"
                         else "⚠ Primary installed; some dependency APKs failed — tap Download to retry"
-                    return@runOnUiThread
+                    return@postIfAlive
                 }
                 val launchClass = DynamicModuleRegistry.getByFeature(feature)?.launchActivity
                 if (launchClass != null) {
-                    try {
-                        startActivity(Intent().setClassName(this, launchClass))
-                        status.text = if (full) "✓ Launched" else "✓ Launched (dependencies incomplete)"
-                    } catch (e: Exception) {
-                        status.text = "✗ Launch failed: $e"
-                        Log.w(TAG, "launch failed", e)
+                    withCamera(status) {
+                        try {
+                            startActivity(Intent().setClassName(this, launchClass))
+                            status.text = if (full) "✓ Launched" else "✓ Launched (dependencies incomplete)"
+                        } catch (e: Exception) {
+                            status.text = "✗ Launch failed: $e"
+                            Log.w(TAG, "launch failed", e)
+                        }
                     }
                 } else {
                     status.text = if (full) "✓ Loaded and registered (this feature has no standalone UI)"
@@ -282,6 +292,32 @@ class ModuleManagerActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun withCamera(status: TextView, action: () -> Unit) {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            action()
+            return
+        }
+        pendingLaunch = action
+        status.text = "Requesting camera permission …"
+        requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CAMERA) return
+        val action = pendingLaunch
+        pendingLaunch = null
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            action?.invoke()
+        } else {
+            Toast.makeText(this, "Camera permission denied — the scanner needs the camera", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun updateExportHint() {
@@ -314,25 +350,25 @@ class ModuleManagerActivity : Activity() {
             try {
                 val exports = ModuleInstaller.resolveForExport(
                     applicationContext, features,
-                    onProgress = { line -> runOnUiThread { exportStatus.text = line } },
-                    onPercent = { p -> runOnUiThread { exportProgress.progress = p } }
+                    onProgress = { line -> postIfAlive { exportStatus.text = line } },
+                    onPercent = { p -> postIfAlive { exportProgress.progress = p } }
                 )
                 val totalApks = exports.sumOf { it.apks.size }
                 if (totalApks == 0) {
-                    runOnUiThread {
+                    postIfAlive {
                         exportProgress.visibility = View.GONE
-                        exportStatus.text = "✗ No APKs to export (sign in and download first)"
+                        exportStatus.text = "✗ No APKs to export (load the module from installed GMS first)"
                     }
                     return@Thread
                 }
                 writeMods(uri, exports)
-                runOnUiThread {
+                postIfAlive {
                     exportProgress.progress = 100
                     exportStatus.text = "✓ Exported ${exports.size} feature(s) / $totalApks APK(s)"
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "export failed", e)
-                runOnUiThread {
+                postIfAlive {
                     exportProgress.visibility = View.GONE
                     exportStatus.text = "✗ Export failed: $e"
                 }

@@ -55,7 +55,7 @@ object DynamicModuleRegistry {
             features = listOf("mlkit.barcode.ui"),
             implClassName = "com.google.android.gms.chimera.modules.mlkit.barcode.ui.AppContextProvider",
             dependencies = listOf("VisionBarcode.optional:261434100400", TFLITE_DEP),
-            launchActivity = "com.google.android.gms.mlkit.barcode.ui.BarcodeScanningActivityProxy"
+            launchActivity = "com.google.android.gms.mlkit.barcode.ui.PlatformBarcodeScanningActivityProxy"
         ),
         DynamicModule(
             moduleId = "com.google.android.gms.mlkit.langid",

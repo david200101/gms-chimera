@@ -9,10 +9,13 @@ class HostApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppContext.init(this)
-        try {
-            ChimeraModuleBootstrap.ensureInitialized(this)
-        } catch (e: Exception) {
-            Log.w("HostApplication", "Chimera bootstrap failed (continuing)", e)
-        }
+
+        Thread {
+            try {
+                ChimeraModuleBootstrap.ensureInitialized(this)
+            } catch (e: Exception) {
+                Log.w("HostApplication", "Chimera bootstrap failed (continuing)", e)
+            }
+        }.start()
     }
 }

@@ -2,9 +2,9 @@
 
 This project is a **faithful extraction of the Chimera dynamic-module-loading
 mechanism** that sits behind GMS's `DocumentScanningActivity`
-(`play-services-chimera-core`), repackaged as a self-contained Android app, plus
-an **online module-delivery path** (Google account login + the signed Play
-backend) so the real Google module APKs can be fetched on-device.
+(`play-services-chimera-core`), repackaged as a self-contained Android app. The
+module APKs are sourced **by copying them out of the device's own installed
+GMS** — there is no account login and no network download.
 
 `DocumentScanningActivity` itself is only seven lines:
 
@@ -21,7 +21,7 @@ GMS.
 ## What the mechanism does
 
 The proxy Activity carries no implementation. The real screen lives inside a
-separately-downloaded **module APK**. When the proxy is launched:
+separately-loaded **module APK**. When the proxy is launched:
 
 1. **`ChimeraActivityProxy.attachBaseContext()`** runs
    `ChimeraModuleBootstrap.ensureInitialized()`, which scans the chimera module
@@ -46,7 +46,7 @@ proxy falls back to `ChimeraFallbackActImpl`.
 
 ## Project layout
 
-Three Gradle modules:
+Two Gradle modules:
 
 ```
 chimera/   ← the Chimera kernel, copied verbatim from play-services-chimera-core.
@@ -58,19 +58,10 @@ chimera/   ← the Chimera kernel, copied verbatim from play-services-chimera-co
   src/main/kotlin/org/chimera/{service,utils}/**        service loaders + PackageManagerWrapper
   src/main/proto/                                       chimera_manifest, module_manager, modulefile (proto3)
 
-playdl/    ← online module source: Google account login + Play moduleDelivery.
-  src/main/java/com/google/android/finsky/**            PlayModuleManager (moduleDelivery), DeviceSyncInfo (/fdfe/sync)
-           com/google/android/finsky/zapp/**            AuthDataProvider (cached AuthData)
-           com/android/vending/**                       X-PS-RH / X-DFE-* request headers
-           org/chimera/gms/auth/**                      AuthRequest + LoginActivity (EmbeddedSetup WebView)
-           org/chimera/gms/checkin/**                   device checkin (androidId / gsfId)
-           org/chimera/gms/profile/**                   device profile
-           org/chimera/vending/billing/core/HttpClient  Wire-over-HTTP client
-  src/main/proto/                                        checkin, playstore, vending (proto3)
-
 app/       ← the host ("container") application.
   src/main/kotlin/org/chimera/mlkit/host/**             HostApplication, LauncherActivity,
-                                                        ModuleManagerActivity, ModuleDownloadActivity, ModuleInstaller
+                                                        ModuleManagerActivity, ModuleDownloadActivity,
+                                                        ModuleInstaller, ViewExt
 ```
 
 The kernel is a **library** so the host app and any loaded module link against the
@@ -79,52 +70,36 @@ their superclasses must be the host's, not a private copy. A module APK therefor
 must treat the chimera framework types as **provided** (compiled against, but not
 packaged), since they come from the host via the parent ClassLoader at runtime.
 
-## Online module delivery (Google login → moduleDelivery)
+## Module sourcing (copy from the installed GMS)
 
-GMS downloads modules from the **signed Play backend**
-(`https://play-fe.googleapis.com/fdfe/moduleDelivery`), which requires a logged-in
-Google account, an Android ID (checkin), and a GMS-signed caller. The `:playdl`
-module reproduces that path so a standalone app can fetch the real module APKs:
+`ModuleInstaller` resolves each requested module `Name:rawVersion` to an on-disk
+APK in this order:
 
-1. **Sign in** (`LoginActivity`): the Google **EmbeddedSetup** WebView yields an
-   `oauth_token`, exchanged via `AuthRequest` (`/auth`, service `ac2dm`) for a
-   master ("aas") token, persisted in `AccountStore`.
-2. **Checkin** (`CheckinManager`): registers the device to obtain a real
-   `androidId` / `gsfId`.
-3. **AuthData** (`AuthDataProvider`, gplayapi/Aurora-style): exchanges the master
-   token for a scoped Play service token, **caches it with its expiry**, reuses it
-   while valid, and refreshes-and-retries when moduleDelivery rejects it.
-4. **moduleDelivery** (`PlayModuleManager`): syncs the device profile
-   (`/fdfe/sync`) then requests the signed download URLs (+ sha256) for the
-   requested modules.
-5. **`ModuleInstaller`** downloads each APK to GMS's exact on-disk layout
-   (`<dataDir>/app_chimera/m/<NNNNNNNN>/dl-<Name>_<ver>.apk`), verifies sha256,
-   makes it world-readable, constructs `ModuleInfo`, and registers it via
-   `ChimeraConfigManager.updateModuleDownload()` +
-   `ChimeraModuleBootstrap.registerFeaturesForModules()`.
+1. **Already on disk** at `app_chimera/m/*/dl-<Name>_<ver>.apk` → reused (no
+   duplicate copies across features).
+2. **Copied from the device's installed GMS** —
+   `<dataDir>/../com.google.android.gms/app_chimera/m/<NNNNNNNN>/dl-<Name>_<ver>.apk`.
+   GMS makes its `app_chimera` module APKs world-readable, so the host process
+   can read and copy them. The GMS module dir is traversable but usually not
+   listable, so `ModuleInstaller` probes the numbered index dirs by exact path.
 
-Source resolution order for a module `Name:rawVersion`:
-
-1. already on disk at `app_chimera/m/*/dl-<Name>_<ver>.apk` → reused (no
-   duplicate downloads across features).
-2. Google **moduleDelivery** signed download URL (+ sha256 verify) — primary.
-3. `<baseUrl>/<Name>_<rawVer>.apk` (then `<Name>.apk`) — optional HTTP base URL.
-
-There is no bundled-asset / local-dir fallback: a fresh device downloads the
-modules online after signing in. (Note: moduleDelivery returns no files when the
-device's official GMS already has the module provisioned to the account — exercise
-the real download on a GMS-less device or account.)
+There is no online / network source: the requested module **must already be
+provisioned on this device's GMS**. Once copied, the APK is written to GMS's exact
+on-disk layout (`<dataDir>/app_chimera/m/<NNNNNNNN>/dl-<Name>_<ver>.apk`), made
+world-readable, wrapped in a `ModuleInfo`, and registered via
+`ChimeraConfigManager.updateModuleDownload()` +
+`ChimeraModuleBootstrap.registerFeaturesForModules()`.
 
 The real module additionally needs GMS runtime services / native libs to *fully*
-function (e.g. the scan itself), which are outside this project's scope: the real
-module loads and renders, but live scanning needs the real GMS runtime.
+function (e.g. the scan itself); on a device with real GMS those are present, so
+the copied module loads, renders, and runs end-to-end.
 
 ## The faithful proxy entry point (ACTION_SCAN_DOCUMENT)
 
 The proxy is declared exactly as in GMS — launched by
 `com.google.android.gms.mlkit.ACTION_SCAN_DOCUMENT` and tagged with
 `<meta-data android:name="chimera.requested_features" android:value="mlkit.docscan.ui"/>`.
-That meta-data drives the automatic download-then-load loop:
+That meta-data drives the automatic load loop:
 
 1. **Launch** `ACTION_SCAN_DOCUMENT` → the proxy's `attachBaseContext()` finds no
    module installed → binds `ChimeraFallbackActImpl`.
@@ -133,30 +108,28 @@ That meta-data drives the automatic download-then-load loop:
    `Intent("com.google.android.chimera.container.REQUEST_FEATURES_WITH_UI")`,
    retargeted to the host app's own package.
 3. **`ModuleDownloadActivity`** decodes the `chimera.FEATURE_LIST` proto, maps the
-   feature → module(s) via `DynamicModuleRegistry`, installs each APK with
-   `ModuleInstaller`, then returns `RESULT_OK`.
+   feature → module(s) via `DynamicModuleRegistry`, copies each APK from the
+   installed GMS with `ModuleInstaller`, then returns `RESULT_OK`.
 4. The fallback re-checks the feature (now **SUCCESS**) and calls `recreate()`.
 5. The recreated proxy resolves the route, loads the module APK through a
    dedicated `ClassLoader`, and runs the real `DocumentScanningChimeraActivity`.
 
 ## App UI (LauncherActivity)
 
-- **Sign in with Google** — the EmbeddedSetup WebView login above.
-- **Sign out** — clears `AccountStore`.
-- **Load & run (Document Scanning module)** — installs+registers `mlkit.docscan.ui`
-  and launches the proxy directly (no fallback round-trip).
-- **GMS dynamic module manager (download / export)** — opens `ModuleManagerActivity`.
+- **Load & run (Document Scanning module)** — copies + registers `mlkit.docscan.ui`
+  from the installed GMS and launches the proxy directly (no fallback round-trip).
+- **GMS dynamic module manager (copy / export)** — opens `ModuleManagerActivity`.
 
 ### Module manager (ModuleManagerActivity)
 
 - **GMS version** selector (currently 26.14.34; structured for more).
-- A list of the **primary feature** of every registered module (all 29 from the
+- A list of the **primary feature** of every registered module (all from the
   `DynamicModuleRegistry`). Each row:
   - **Expand** → its dependency modules (moduleId + `dl-*.apk`).
-  - **Download** with a progress bar (reflects "Downloaded / Re-download" state on
-    open and resume).
+  - **Download** (copy from installed GMS) with a progress bar, shown only when a
+    copy is actually needed (reflects "Downloaded / Re-download" state on open).
   - **Load & run** — launches the feature's proxy when it has one
-    (`mlkit.docscan.ui`, `mlkit.barcode.ui`); others just install + register.
+    (`mlkit.docscan.ui`, `mlkit.barcode.ui`); others just copy + register.
   - a checkbox to select features for **export**.
 - **Export selected as .mods** — writes a `.mods` zip via the system save dialog
   (SAF) containing `mapping.json` (feature → moduleId → APK list) and the APK
@@ -172,6 +145,12 @@ are on the Activity-loading path:
 |---|---|
 | `gms/chimera/GmsApiService.kt`, `PersistentApiService.kt`, `PersistentDirectBootAwareApiService.kt` | Bound-**service** entry point; pulls the GMS BaseService → GMS AIDL broker stack. Service routes are still registered (as strings) and resolvable; only the host-side service classes are absent. |
 | `gms/dynamite/DynamiteModuleData.java`, `RequestStats.java` | SafeParcelable data shims, unreferenced by the kernel. |
+
+The **online module-delivery path** (a separate `:playdl` module: Google account
+login via the EmbeddedSetup WebView, device checkin, Aurora-style auth, and the
+signed Play `moduleDelivery` / `/fdfe/sync` backend) was **removed** — this host
+now sources modules only by copying them from the device's installed GMS. The
+online path remains in git history if needed.
 
 Support shims:
 
@@ -192,11 +171,14 @@ module if you need container resource mapping.
 ## Build configuration
 
 Gradle 9.2.1, AGP 9.0.1, Kotlin 2.3.10, Wire 5.3.0, compileSdk 36, minSdk 30,
-targetSdk 36. AGP 9's built-in Kotlin is opted out (`android.builtInKotlin=false`,
-`android.newDsl=false` in `gradle.properties`) so the `kotlin-android` + Wire
-plugins keep working. `gradle.properties` pins `org.gradle.java.home` to the
-Android Studio JBR (JDK 21); adjust it (and `local.properties` `sdk.dir`) for your
-machine.
+targetSdk 36, Java/Kotlin target 21. AGP 9's built-in Kotlin is opted out
+(`android.builtInKotlin=false`, `android.newDsl=false` in `gradle.properties`) so
+the `kotlin-android` + Wire plugins keep working. `gradle.properties` pins
+`org.gradle.java.home` to the Android Studio JBR (JDK 21) — Gradle 9 needs JDK
+17+, so adjust it (and `local.properties` `sdk.dir`) for your machine, or override
+via `JAVA_HOME`. Release builds enable R8 + resource shrinking
+(`minifyEnabled`/`shrinkResources`, keep rules in `app/proguard-rules.pro`);
+`configuration-cache`, `caching`, and `parallel` are on.
 
-Status: `./gradlew :app:assembleDebug` → **BUILD SUCCESSFUL**, produces
-`app/build/outputs/apk/debug/app-debug.apk`.
+Status: `./gradlew :app:assembleDebug` and `:app:assembleRelease` →
+**BUILD SUCCESSFUL** (release APK ≈ 1.2 MB).
