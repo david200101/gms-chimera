@@ -256,22 +256,29 @@ class ModuleManagerActivity : Activity() {
                     status.text = "✗ Missing: ${result.missing}"
                     return@runOnUiThread
                 }
-                downloadBtn.text = "Re-download"
+                // "Downloaded" only if EVERY module (incl. dependencies) is on disk.
+                // The primary module alone is enough to load/run, but if a
+                // dependency APK failed (e.g. network), say so — otherwise the next
+                // Load & run would re-download it and look like a bug.
+                val full = ModuleInstaller.isFeatureDownloaded(applicationContext, feature)
+                downloadBtn.text = if (full) "Re-download" else "Download"
                 if (!launch) {
-                    status.text = "✓ Downloaded and registered"
+                    status.text = if (full) "✓ Downloaded and registered"
+                        else "⚠ Primary installed; some dependency APKs failed — tap Download to retry"
                     return@runOnUiThread
                 }
                 val launchClass = DynamicModuleRegistry.getByFeature(feature)?.launchActivity
                 if (launchClass != null) {
                     try {
                         startActivity(Intent().setClassName(this, launchClass))
-                        status.text = "✓ Launched"
+                        status.text = if (full) "✓ Launched" else "✓ Launched (dependencies incomplete)"
                     } catch (e: Exception) {
                         status.text = "✗ Launch failed: $e"
                         Log.w(TAG, "launch failed", e)
                     }
                 } else {
-                    status.text = "✓ Loaded and registered (this feature has no standalone UI)"
+                    status.text = if (full) "✓ Loaded and registered (this feature has no standalone UI)"
+                        else "✓ Loaded (dependencies incomplete)"
                 }
             }
         }.start()
@@ -290,7 +297,7 @@ class ModuleManagerActivity : Activity() {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/octet-stream"
-            putExtra(Intent.EXTRA_TITLE, "modules-${selectedVersion.name}.mods")
+            putExtra(Intent.EXTRA_TITLE, "Chimera_Module.mods")
         }
         startActivityForResult(intent, REQUEST_EXPORT)
     }

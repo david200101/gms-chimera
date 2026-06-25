@@ -27,3 +27,6 @@ Thumbs.db
 
 # Kotlin
 .kotlin/
+
+# AGP "Generate Signed APK/Bundle" output
+/app/release/

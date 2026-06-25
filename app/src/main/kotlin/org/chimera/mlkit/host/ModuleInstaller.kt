@@ -213,15 +213,22 @@ object ModuleInstaller {
                 DeliveryStatus.SUCCESS -> {
                     onProgress("✓ moduleDelivery returned ${result.files.size} file(s)")
 
-                    entries.mapNotNull { entry ->
-                        val moduleName = entry.substringBefore(":")
-                        val short = moduleName.substringBefore(".optional").substringBefore(".integ")
-                        val file = result.files.firstOrNull {
-                            it.downloadUrl != null &&
-                                (it.name.contains(moduleName, true) || it.name.contains(short, true))
+                    // Match each requested module to one delivered file, consuming
+                    // it so no two modules share a file. Longest module name first
+                    // so a prefix (e.g. "MlkitDocscan") can't steal a longer
+                    // module's file ("MlkitDocscanUi"); prefer a full-name match
+                    // (incl. ".optional"/".integ") before the bare short name.
+                    val pool = result.files.filter { it.downloadUrl != null }.toMutableList()
+                    val map = HashMap<String, DeliveredFile>()
+                    entries.sortedByDescending { it.substringBefore(":").length }
+                        .forEach { entry ->
+                            val moduleName = entry.substringBefore(":")
+                            val short = moduleName.substringBefore(".optional").substringBefore(".integ")
+                            var idx = pool.indexOfFirst { it.name.contains(moduleName, true) }
+                            if (idx < 0) idx = pool.indexOfFirst { it.name.contains(short, true) }
+                            if (idx >= 0) map[entry] = pool.removeAt(idx)
                         }
-                        if (file != null) entry to file else null
-                    }.toMap()
+                    map
                 }
             }
         } catch (e: Exception) {
@@ -253,9 +260,22 @@ object ModuleInstaller {
             return existing
         }
 
+        // If the device's real GMS already has this exact module APK, copy it
+        // directly — avoids the (often unreachable) gvt1.com CDN download. GMS
+        // makes its app_chimera APKs world-readable, so our process can read them.
+        val fromGms = copyFromInstalledGms(context, name, ver, apkFile, onProgress)
+        if (fromGms != null) return fromGms
+
         if (delivered?.downloadUrl != null) {
             onProgress("Downloading from Google moduleDelivery …")
-            if (httpDownload(delivered.downloadUrl!!, apkFile, onProgress) { read, total -> onFrac(read.toFloat() / total) }) {
+            // Prefer the HTTP Content-Length; fall back to moduleDelivery's known
+            // file_size when the response is chunked (no Content-Length), so the
+            // progress bar still advances instead of staying stuck at 0.
+            val knownTotal = delivered.size
+            if (httpDownload(delivered.downloadUrl!!, apkFile, onProgress) { read, total ->
+                    val t = if (total > 0) total else knownTotal
+                    if (t > 0) onFrac(read.toFloat() / t)
+                }) {
                 val expected = decodeBase64UrlToHex(delivered.sha256)
                 val actual = sha256Hex(apkFile)
                 if (expected == null || expected.equals(actual, ignoreCase = true)) {
@@ -279,6 +299,41 @@ object ModuleInstaller {
         }
 
         apkFile.delete()
+        return null
+    }
+
+    private fun copyFromInstalledGms(
+        context: Context,
+        name: String,
+        ver: String,
+        dest: File,
+        onProgress: (String) -> Unit
+    ): File? {
+        val src = findInInstalledGms(context, name, ver) ?: return null
+        return try {
+            onProgress("Copying from installed GMS: ${src.absolutePath}")
+            src.inputStream().use { copyTo(it, dest) }
+            if (dest.length() > 0) dest else { dest.delete(); null }
+        } catch (e: Exception) {
+            Log.d(TAG, "copy from installed GMS failed: ${e.message}")
+            null
+        }
+    }
+
+    private fun findInInstalledGms(context: Context, name: String, ver: String): File? {
+        val userDe = getStorageRoot(context).parentFile ?: return null
+        val gmsM = File(userDe, "com.google.android.gms/$ROUTE/m")
+        val fileName = "dl-${name}_$ver.apk"
+        // The GMS module dir is traversable but usually NOT listable by us, so
+        // listFiles() returns null. Try it first, then probe the numbered index
+        // dirs (m/00000001 …) by exact path, which works with traverse-only access.
+        gmsM.listFiles()?.forEach { dir ->
+            File(dir, fileName).takeIf { it.isFile && it.length() > 0 }?.let { return it }
+        }
+        for (i in 1..256) {
+            val f = File(gmsM, "%08x".format(i) + "/" + fileName)
+            if (f.isFile && f.length() > 0) return f
+        }
         return null
     }
 
@@ -309,7 +364,7 @@ object ModuleInstaller {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         read += n
-                        if (total > 0) onBytes(read, total)
+                        onBytes(read, total)
                     }
                 }
             }
