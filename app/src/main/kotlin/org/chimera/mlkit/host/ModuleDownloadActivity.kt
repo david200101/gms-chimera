@@ -9,11 +9,23 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import com.google.android.chimera.config.FeaturesMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ModuleDownloadActivity : Activity() {
 
     private val TAG = "ModuleDownloadActivity"
+    private val scope = MainScope()
     private lateinit var status: TextView
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,28 +40,30 @@ class ModuleDownloadActivity : Activity() {
             return
         }
 
-        Thread {
+        scope.launch {
             val result = try {
-                ModuleInstaller.installForFeatures(applicationContext, features, onProgress = { line ->
-                    postIfAlive { append(line) }
-                })
+                withContext(Dispatchers.IO) {
+                    ModuleInstaller.installForFeatures(applicationContext, features, onProgress = { line ->
+                        postIfAlive { append(line) }
+                    })
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "install failed", e)
-                postIfAlive { append("✗ install error: $e") }
+                append("✗ install error: $e")
                 ModuleInstaller.Result(emptyList(), features)
             }
-            runOnUiThread {
-                if (result.success) {
-                    append("✓ Done. Returning to proxy to load the module …")
-                    setResult(RESULT_OK)
-                } else {
-                    append("✗ Incomplete. installed=${result.installed} missing=${result.missing}")
-                    append("Provide the module APK (see README) and retry.")
-                    setResult(RESULT_CANCELED)
-                }
-                finish()
+            if (result.success) {
+                append("✓ Done. Returning to proxy to load the module …")
+                setResult(RESULT_OK)
+            } else {
+                append("✗ Incomplete. installed=${result.installed} missing=${result.missing}")
+                append("Provide the module APK (see README) and retry.")
+                setResult(RESULT_CANCELED)
             }
-        }.start()
+            finish()
+        }
     }
 
     private fun readRequestedFeatures(): List<String> {

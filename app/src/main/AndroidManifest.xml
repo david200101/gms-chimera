@@ -89,6 +89,7 @@
         <activity
             android:name="org.chimera.mlkit.host.ModuleDownloadActivity"
             android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|density|uiMode|locale|layoutDirection|fontScale"
             android:theme="@style/Theme.GoogleMaterial3.Dark.NoActionBar">
             <intent-filter>
                 <action android:name="com.google.android.chimera.container.REQUEST_FEATURES_WITH_UI"/>

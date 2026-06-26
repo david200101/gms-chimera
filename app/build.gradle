@@ -68,4 +68,5 @@ kotlin {
 
 dependencies {
     implementation project(':chimera')
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
 }

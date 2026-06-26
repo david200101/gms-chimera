@@ -64,34 +64,25 @@ object ChimeraModuleBootstrap {
 
         ApkRegistry.init(moduleDir)
 
-        val localModuleNames = mutableSetOf<String>()
-
         val localModuleApks = mutableMapOf<String, String>()
         moduleDir.listFiles()?.forEach { entry ->
-            val apkFiles = if (entry.isDirectory) {
-                entry.listFiles()?.filter { it.name.endsWith(".apk") } ?: emptyList()
-            } else if (entry.name.endsWith(".apk")) {
-                listOf(entry)
-            } else {
-                emptyList()
+            val apkFiles = when {
+                entry.isDirectory -> entry.listFiles()?.filter { it.name.endsWith(".apk") }.orEmpty()
+                entry.name.endsWith(".apk") -> listOf(entry)
+                else -> emptyList()
             }
             for (apk in apkFiles) {
-                val match = DL_APK_REGEX.find(apk.name)
-                if (match != null) {
-                    val moduleName = match.groupValues[1]
-                    localModuleNames.add(moduleName)
-                    localModuleApks[moduleName] = apk.absolutePath
-
-                    apk.setReadable(true, false)
-                    apk.parentFile?.setReadable(true, false)
-                    apk.parentFile?.setExecutable(true, false)
-                }
+                val moduleName = DL_APK_REGEX.find(apk.name)?.groupValues?.get(1) ?: continue
+                localModuleApks[moduleName] = apk.absolutePath
+                apk.setReadable(true, false)
+                apk.parentFile?.setReadable(true, false)
+                apk.parentFile?.setExecutable(true, false)
             }
         }
 
         registerContainerBoundServices()
         registerLocalModules(localModuleApks)
-        registerLocalModuleFeatures(localModuleNames)
+        registerLocalModuleFeatures(localModuleApks.keys)
     }
 
     private fun registerContainerBoundServices() {

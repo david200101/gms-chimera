@@ -19,8 +19,15 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import com.google.android.chimera.config.registry.DynamicModuleRegistry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -28,7 +35,9 @@ class ModuleManagerActivity : Activity() {
 
     private val TAG = "ModuleManager"
     private val REQUEST_EXPORT = 3001
+    private val REQUEST_IMPORT = 3002
     private val REQUEST_CAMERA = 4001
+    private val scope = MainScope()
     private var pendingLaunch: (() -> Unit)? = null
 
     private val selectedForExport = linkedSetOf<String>()
@@ -50,14 +59,21 @@ class ModuleManagerActivity : Activity() {
         refreshAllStates()
     }
 
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
     private fun refreshAllStates() {
         val rows = rowRefreshers.toList()
         if (rows.isEmpty()) return
         val gen = ++refreshGen
-        Thread {
-            val downloaded = rows.map { ModuleInstaller.isFeatureDownloaded(applicationContext, it.first) }
-            postIfAlive { if (gen == refreshGen) rows.forEachIndexed { i, row -> row.second(downloaded[i]) } }
-        }.start()
+        scope.launch {
+            val downloaded = withContext(Dispatchers.IO) {
+                rows.map { ModuleInstaller.isFeatureDownloaded(applicationContext, it.first) }
+            }
+            if (gen == refreshGen) rows.forEachIndexed { i, row -> row.second(downloaded[i]) }
+        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -102,6 +118,10 @@ class ModuleManagerActivity : Activity() {
             addView(Button(this@ModuleManagerActivity).apply {
                 text = "Export selected as .mods"
                 setOnClickListener { startExport() }
+            })
+            addView(Button(this@ModuleManagerActivity).apply {
+                text = "Import .mods"
+                setOnClickListener { startImport() }
             })
         })
 
@@ -207,10 +227,10 @@ class ModuleManagerActivity : Activity() {
             }
         }
         downloadBtn.setOnClickListener {
-            runFeature(feature, progress, status, downloadBtn, runBtn, launch = false)
+            runFeature(feature, progress, status, downloadBtn, runBtn, launchAfter = false)
         }
         runBtn.setOnClickListener {
-            runFeature(feature, progress, status, downloadBtn, runBtn, launch = true)
+            runFeature(feature, progress, status, downloadBtn, runBtn, launchAfter = true)
         }
         actions.addView(downloadBtn)
         actions.addView(runBtn)
@@ -244,54 +264,57 @@ class ModuleManagerActivity : Activity() {
         status: TextView,
         downloadBtn: Button,
         runBtn: Button,
-        launch: Boolean
+        launchAfter: Boolean
     ) {
         progress.progress = 0
         progress.visibility = View.GONE
         downloadBtn.isEnabled = false
         runBtn.isEnabled = false
-        Thread {
-
-            val needsDownload = !ModuleInstaller.isFeatureDownloaded(applicationContext, feature)
-            if (needsDownload) postIfAlive { progress.visibility = View.VISIBLE }
-            val result = ModuleInstaller.installForFeatures(
-                applicationContext, listOf(feature),
-                onProgress = { line -> postIfAlive { status.text = line } },
-                onPercent = { p -> if (needsDownload) postIfAlive { progress.progress = p } }
-            )
-            postIfAlive {
-                if (needsDownload) progress.progress = 100
-                downloadBtn.isEnabled = true
-                runBtn.isEnabled = true
-                if (!result.success) {
-                    status.text = "✗ Missing: ${result.missing}"
-                    return@postIfAlive
-                }
-
-                val full = ModuleInstaller.isFeatureDownloaded(applicationContext, feature)
-                downloadBtn.text = if (full) "Re-download" else "Download"
-                if (!launch) {
-                    status.text = if (full) "✓ Downloaded and registered"
-                        else "⚠ Primary installed; some dependency APKs failed — tap Download to retry"
-                    return@postIfAlive
-                }
-                val launchClass = DynamicModuleRegistry.getByFeature(feature)?.launchActivity
-                if (launchClass != null) {
-                    withCamera(status) {
-                        try {
-                            startActivity(Intent().setClassName(this, launchClass))
-                            status.text = if (full) "✓ Launched" else "✓ Launched (dependencies incomplete)"
-                        } catch (e: Exception) {
-                            status.text = "✗ Launch failed: $e"
-                            Log.w(TAG, "launch failed", e)
-                        }
-                    }
-                } else {
-                    status.text = if (full) "✓ Loaded and registered (this feature has no standalone UI)"
-                        else "✓ Loaded (dependencies incomplete)"
-                }
+        scope.launch {
+            val needsDownload = withContext(Dispatchers.IO) {
+                !ModuleInstaller.isFeatureDownloaded(applicationContext, feature)
             }
-        }.start()
+            if (needsDownload) progress.visibility = View.VISIBLE
+            val result = withContext(Dispatchers.IO) {
+                ModuleInstaller.installForFeatures(
+                    applicationContext, listOf(feature),
+                    onProgress = { line -> postIfAlive { status.text = line } },
+                    onPercent = { p -> if (needsDownload) postIfAlive { progress.progress = p } }
+                )
+            }
+            if (needsDownload) progress.progress = 100
+            downloadBtn.isEnabled = true
+            runBtn.isEnabled = true
+            if (!result.success) {
+                status.text = "✗ Missing: ${result.missing}"
+                return@launch
+            }
+
+            val full = withContext(Dispatchers.IO) {
+                ModuleInstaller.isFeatureDownloaded(applicationContext, feature)
+            }
+            downloadBtn.text = if (full) "Re-download" else "Download"
+            if (!launchAfter) {
+                status.text = if (full) "✓ Downloaded and registered"
+                    else "⚠ Primary installed; some dependency APKs failed — tap Download to retry"
+                return@launch
+            }
+            val launchClass = DynamicModuleRegistry.getByFeature(feature)?.launchActivity
+            if (launchClass != null) {
+                withCamera(status) {
+                    try {
+                        startActivity(Intent().setClassName(this@ModuleManagerActivity, launchClass))
+                        status.text = if (full) "✓ Launched" else "✓ Launched (dependencies incomplete)"
+                    } catch (e: Exception) {
+                        status.text = "✗ Launch failed: $e"
+                        Log.w(TAG, "launch failed", e)
+                    }
+                }
+            } else {
+                status.text = if (full) "✓ Loaded and registered (this feature has no standalone UI)"
+                    else "✓ Loaded (dependencies incomplete)"
+            }
+        }
     }
 
     private fun withCamera(status: TextView, action: () -> Unit) {
@@ -338,42 +361,92 @@ class ModuleManagerActivity : Activity() {
         startActivityForResult(intent, REQUEST_EXPORT)
     }
 
+    private fun startImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQUEST_IMPORT)
+    }
+
+    private fun importMods(uri: android.net.Uri) {
+        exportProgress.progress = 0
+        exportProgress.visibility = View.VISIBLE
+        exportStatus.text = "Reading .mods …"
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val tmp = File.createTempFile("import", ".mods", cacheDir)
+                    try {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            tmp.outputStream().use { input.copyTo(it) }
+                        } ?: throw IllegalStateException("Cannot open input stream")
+                        ModuleInstaller.importFromMods(
+                            applicationContext, tmp,
+                            onProgress = { line -> postIfAlive { exportStatus.text = line } },
+                            onPercent = { p -> postIfAlive { exportProgress.progress = p } }
+                        )
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+                exportProgress.progress = 100
+                exportStatus.text = if (result.modules.isNotEmpty()) {
+                    val tail = if (result.skipped.isNotEmpty()) "  (skipped: ${result.skipped})" else ""
+                    "✓ Imported ${result.features.size} feature(s) / ${result.apkCount} APK(s)$tail"
+                } else {
+                    "✗ Import failed — nothing registered (skipped: ${result.skipped})"
+                }
+                refreshAllStates()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "import failed", e)
+                exportProgress.visibility = View.GONE
+                exportStatus.text = "✗ Import failed: $e"
+            }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_EXPORT || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
+        if (requestCode == REQUEST_IMPORT) {
+            data?.data?.let { importMods(it) }
+            return
+        }
+        if (requestCode != REQUEST_EXPORT) return
         val uri = data?.data ?: return
         val features = pendingExport
         exportProgress.progress = 0
         exportProgress.visibility = View.VISIBLE
         exportStatus.text = "Preparing export …"
-        Thread {
+        scope.launch {
             try {
-                val exports = ModuleInstaller.resolveForExport(
-                    applicationContext, features,
-                    onProgress = { line -> postIfAlive { exportStatus.text = line } },
-                    onPercent = { p -> postIfAlive { exportProgress.progress = p } }
-                )
+                val exports = withContext(Dispatchers.IO) {
+                    ModuleInstaller.resolveForExport(
+                        applicationContext, features,
+                        onProgress = { line -> postIfAlive { exportStatus.text = line } },
+                        onPercent = { p -> postIfAlive { exportProgress.progress = p } }
+                    )
+                }
                 val totalApks = exports.sumOf { it.apks.size }
                 if (totalApks == 0) {
-                    postIfAlive {
-                        exportProgress.visibility = View.GONE
-                        exportStatus.text = "✗ No APKs to export (load the module from installed GMS first)"
-                    }
-                    return@Thread
+                    exportProgress.visibility = View.GONE
+                    exportStatus.text = "✗ No APKs to export (load the module from installed GMS first)"
+                    return@launch
                 }
-                writeMods(uri, exports)
-                postIfAlive {
-                    exportProgress.progress = 100
-                    exportStatus.text = "✓ Exported ${exports.size} feature(s) / $totalApks APK(s)"
-                }
+                withContext(Dispatchers.IO) { writeMods(uri, exports) }
+                exportProgress.progress = 100
+                exportStatus.text = "✓ Exported ${exports.size} feature(s) / $totalApks APK(s)"
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "export failed", e)
-                postIfAlive {
-                    exportProgress.visibility = View.GONE
-                    exportStatus.text = "✗ Export failed: $e"
-                }
+                exportProgress.visibility = View.GONE
+                exportStatus.text = "✗ Export failed: $e"
             }
-        }.start()
+        }
     }
 
     private fun writeMods(uri: android.net.Uri, exports: List<ModuleInstaller.FeatureExport>) {
@@ -385,7 +458,11 @@ class ModuleManagerActivity : Activity() {
                     val apkNames = JSONArray()
                     for (apk in fe.apks) {
                         val entryName = "apks/${apk.moduleName}_${apk.version}.apk"
-                        apkNames.put(entryName)
+                        apkNames.put(JSONObject().apply {
+                            put("entry", entryName)
+                            put("moduleName", apk.moduleName)
+                            put("version", apk.version)
+                        })
                         if (written.add(entryName)) {
                             zip.putNextEntry(ZipEntry(entryName))
                             apk.file.inputStream().use { it.copyTo(zip, 64 * 1024) }

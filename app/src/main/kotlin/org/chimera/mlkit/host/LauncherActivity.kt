@@ -11,14 +11,25 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LauncherActivity : Activity() {
 
     private val TAG = "LauncherActivity"
     private val REQUEST_CAMERA = 4001
+    private val scope = MainScope()
     private lateinit var log: TextView
 
     private val proxyClassName = "com.google.android.gms.mlkit.docscan.ui.DocumentScanningActivity"
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,25 +82,25 @@ class LauncherActivity : Activity() {
             return
         }
         logLine("Load & run …")
-        Thread {
-            val result = ModuleInstaller.installForFeatures(
-                applicationContext, listOf("mlkit.docscan.ui"),
-                onProgress = { line -> postIfAlive { logLine(line) } }
-            )
-            postIfAlive {
-                if (result.success) {
-                    logLine("✓ Module ready, launching …")
-                    try {
-                        startActivity(Intent().setClassName(this, proxyClassName))
-                    } catch (e: Exception) {
-                        logLine("✗ Launch failed: $e")
-                        Log.w(TAG, "loadAndRun start failed", e)
-                    }
-                } else {
-                    logLine("✗ Module not ready: missing=${result.missing}")
-                }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ModuleInstaller.installForFeatures(
+                    applicationContext, listOf("mlkit.docscan.ui"),
+                    onProgress = { line -> postIfAlive { logLine(line) } }
+                )
             }
-        }.start()
+            if (result.success) {
+                logLine("✓ Module ready, launching …")
+                try {
+                    startActivity(Intent().setClassName(this@LauncherActivity, proxyClassName))
+                } catch (e: Exception) {
+                    logLine("✗ Launch failed: $e")
+                    Log.w(TAG, "loadAndRun start failed", e)
+                }
+            } else {
+                logLine("✗ Module not ready: missing=${result.missing}")
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -107,11 +118,8 @@ class LauncherActivity : Activity() {
         }
     }
 
-    private val logBuffer = StringBuilder()
-
     private fun logLine(line: String) {
-        logBuffer.append(line).append('\n')
-        log.text = logBuffer
+        log.append("$line\n")
         Log.d(TAG, line)
     }
 }
